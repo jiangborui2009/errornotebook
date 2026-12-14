@@ -1,0 +1,823 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import Icon from './components/Icon.jsx';
+import { Button, IconButton, Toast } from './components/ui.jsx';
+import Dashboard from './views/Dashboard.jsx';
+import QuestionBank from './views/QuestionBank.jsx';
+import PaperBuilder from './views/PaperBuilder.jsx';
+import Analysis from './views/Analysis.jsx';
+import Review from './views/Review.jsx';
+import Exams from './views/Exams.jsx';
+import Essays from './views/Essays.jsx';
+import Checkin from './views/Checkin.jsx';
+import Settings from './views/Settings.jsx';
+import EntryModal from './components/EntryModal.jsx';
+import QuestionDrawer from './components/QuestionDrawer.jsx';
+import AIModal from './components/AIModal.jsx';
+import PaperDocument from './components/PaperDocument.jsx';
+import {
+  createEmptyDB,
+  downloadText,
+  exportDB,
+  loadDB,
+  saveDB,
+  validateImport,
+} from './lib/storage.js';
+import { dueQuestions, nextReviewDate, subjectStats } from './lib/stats.js';
+import { daysToExam, formatDate, uid } from './lib/format.js';
+import { aiStatus, isAIReady } from './lib/ai.js';
+import { mergeSnapshots, syncNow } from './lib/sync.js';
+
+const NAV = [
+  { id: 'dashboard', label: '总览', short: '总览', icon: 'home' },
+  { id: 'bank', label: '错题库', short: '错题', icon: 'library' },
+  { id: 'essays', label: '作文本', short: '作文', icon: 'pen' },
+  { id: 'paper', label: '组卷打印', short: '组卷', icon: 'paper' },
+  { id: 'analysis', label: '薄弱分析', short: '分析', icon: 'chart' },
+  { id: 'exams', label: '成绩档案', short: '成绩', icon: 'calendar' },
+  { id: 'review', label: '今日复盘', short: '复盘', icon: 'review' },
+  { id: 'checkin', label: '学习签到', short: '签到', icon: 'flame' },
+];
+
+const VALID_ROUTES = new Set([...NAV.map((n) => n.id), 'settings']);
+
+function readRoute() {
+  const hash = window.location.hash.replace(/^#\/?/, '');
+  return VALID_ROUTES.has(hash) ? hash : 'dashboard';
+}
+
+export default function App() {
+  const [db, setDb] = useState(createEmptyDB);
+  const [ready, setReady] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [storageEstimate, setStorageEstimate] = useState({ usage: 0, quota: 0 });
+  const [route, setRoute] = useState(readRoute);
+  const [toast, setToast] = useState(null);
+  const [entryOpen, setEntryOpen] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [detailId, setDetailId] = useState(null);
+  const [aiAction, setAiAction] = useState(null);
+  const [bankPreset, setBankPreset] = useState(null);
+  const [analysisPreset, setAnalysisPreset] = useState(null);
+  const [reviewFocus, setReviewFocus] = useState(null);
+  const [reviewKey, setReviewKey] = useState(0);
+  const storageErrorShown = React.useRef(false);
+
+  const questions = db.questions;
+  const settings = db.settings;
+  const paperIds = db.paperIds || [];
+  const exams = db.exams || [];
+  const examPlan = db.examPlan || [];
+  const essays = db.essays || [];
+  const detailQuestion = questions.find((q) => q.id === detailId) || null;
+  const selectedPaperQuestions = paperIds.map((id) => questions.find((q) => q.id === id)).filter(Boolean);
+  const due = useMemo(() => dueQuestions(questions), [questions]);
+  const stats = useMemo(() => subjectStats(questions), [questions]);
+  const aiReady = isAIReady(settings.ai);
+  const examDays = daysToExam(settings.profile.examDate);
+  const todayKey = formatDate(new Date(), 'YYYY-MM-DD');
+  const checkedInToday = questions.some((q) => formatDate(q.createdAt, 'YYYY-MM-DD') === todayKey);
+
+  useEffect(() => {
+    const handle = () => setRoute(readRoute());
+    window.addEventListener('hashchange', handle);
+    return () => window.removeEventListener('hashchange', handle);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadDB()
+      .then((next) => {
+        if (cancelled) return;
+        setDb(next);
+        setReady(true);
+        if (navigator.storage && navigator.storage.persist) {
+          navigator.storage.persist().catch(() => {});
+        }
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        setLoadError(error?.message || '无法打开本机数据库');
+        setReady(true);
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (!ready || loadError) return undefined;
+    let cancelled = false;
+    saveDB(db).then((result) => {
+      if (cancelled) return;
+      if (!result.ok && !storageErrorShown.current) {
+        storageErrorShown.current = true;
+        setToast({ type: 'error', message: `保存失败：${result.error}。请及时导出备份。`, duration: 6000 });
+      }
+    });
+    return () => { cancelled = true; };
+  }, [db, ready, loadError]);
+
+  useEffect(() => {
+    if (!ready || loadError) return undefined;
+    let cancelled = false;
+    if (navigator.storage && navigator.storage.estimate) {
+      navigator.storage.estimate()
+        .then((estimate) => {
+          if (!cancelled) setStorageEstimate({ usage: estimate.usage || 0, quota: estimate.quota || 0 });
+        })
+        .catch(() => {});
+    }
+    return () => { cancelled = true; };
+  }, [db, ready, loadError]);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    document.title = route === 'dashboard' ? '拾遗 · 高三全科错题本' : `${NAV.find((n) => n.id === route)?.label || '设置'} · 拾遗`;
+  }, [route]);
+
+  function showToast(message) {
+    setToast(typeof message === 'string' ? { type: 'success', message } : { ...message, id: Date.now() });
+  }
+
+  function navigate(next, payload) {
+    if (next === 'bank' && !payload) {
+      setBankPreset({
+        nonce: Date.now(),
+        subject: 'all',
+        knowledge: 'all',
+        difficulty: 'all',
+        mistakeType: 'all',
+        stars: 'all',
+        time: 'all',
+        status: 'all',
+        query: '',
+        sort: 'priority',
+      });
+    }
+    if (next === 'bank' && payload) setBankPreset({ ...payload, nonce: Date.now() });
+    if (next === 'analysis' && !payload) setAnalysisPreset({ nonce: Date.now(), subject: 'all' });
+    if (next === 'analysis' && payload) setAnalysisPreset({ ...payload, nonce: Date.now() });
+    if (next === 'review' && !payload?.keepFocus) {
+      setReviewFocus(null);
+      setReviewKey((k) => k + 1);
+    }
+    setRoute(next);
+    if (window.location.hash !== `#/${next}`) window.location.hash = `#/${next}`;
+  }
+
+  function openEntry(question = null) {
+    setEditing(question);
+    setEntryOpen(true);
+  }
+
+  function closeEntry() {
+    setEntryOpen(false);
+    setEditing(null);
+  }
+
+  async function handleSaveQuestion(question) {
+    setDb((prev) => {
+      const exists = prev.questions.some((q) => q.id === question.id);
+      return {
+        ...prev,
+        questions: exists
+          ? prev.questions.map((q) => (q.id === question.id ? question : q))
+          : [question, ...prev.questions],
+      };
+    });
+    if (!editing) {
+      showToast(checkedInToday ? '已保存，薄弱点分析已更新' : '已保存，今日签到成功，连续天数已更新');
+    } else {
+      showToast('错题已更新，分析数据已刷新');
+    }
+  }
+
+  function toggleFavorite(id) {
+    setDb((prev) => ({
+      ...prev,
+      questions: prev.questions.map((q) => (q.id === id ? { ...q, favorite: !q.favorite } : q)),
+    }));
+  }
+
+  function deleteQuestion(id) {
+    setDb((prev) => ({
+      ...prev,
+      questions: prev.questions.filter((q) => q.id !== id),
+      paperIds: (prev.paperIds || []).filter((pid) => pid !== id),
+    }));
+    setDetailId(null);
+    showToast('错题已删除');
+  }
+
+  function togglePaper(id) {
+    setDb((prev) => {
+      const ids = prev.paperIds || [];
+      return {
+        ...prev,
+        paperIds: ids.includes(id) ? ids.filter((pid) => pid !== id) : [...ids, id],
+      };
+    });
+  }
+
+  function reorderPaper(ids) {
+    setDb((prev) => ({ ...prev, paperIds: ids }));
+  }
+
+  function clearPaper() {
+    setDb((prev) => ({ ...prev, paperIds: [] }));
+  }
+
+  function saveExam(exam) {
+    const now = new Date().toISOString();
+    const next = { ...exam, updatedAt: now };
+    setDb((prev) => {
+      const list = prev.exams || [];
+      const exists = list.some((item) => item.id === next.id);
+      return {
+        ...prev,
+        exams: exists ? list.map((item) => (item.id === next.id ? next : item)) : [next, ...list],
+      };
+    });
+    showToast(exam.id ? '考试记录已更新' : '考试记录已保存');
+  }
+
+  function deleteExam(id) {
+    if (!confirm('删除这次考试记录？')) return;
+    setDb((prev) => ({ ...prev, exams: (prev.exams || []).filter((item) => item.id !== id) }));
+    showToast('考试记录已删除');
+  }
+
+  function saveExamPlan(plan) {
+    const now = new Date().toISOString();
+    const next = { ...plan, updatedAt: now };
+    setDb((prev) => {
+      const list = prev.examPlan || [];
+      const exists = list.some((item) => item.id === next.id);
+      return {
+        ...prev,
+        examPlan: exists ? list.map((item) => (item.id === next.id ? next : item)) : [next, ...list],
+      };
+    });
+    showToast(plan.id ? '考试安排已更新' : '考试安排已添加');
+  }
+
+  function deleteExamPlan(id) {
+    if (!confirm('删除这条考试安排？')) return;
+    setDb((prev) => ({ ...prev, examPlan: (prev.examPlan || []).filter((item) => item.id !== id) }));
+    showToast('考试安排已删除');
+  }
+
+  function saveEssay(essay) {
+    const now = new Date().toISOString();
+    const next = { ...essay, updatedAt: now };
+    setDb((prev) => {
+      const list = prev.essays || [];
+      const exists = list.some((item) => item.id === next.id);
+      return {
+        ...prev,
+        essays: exists ? list.map((item) => (item.id === next.id ? next : item)) : [next, ...list],
+      };
+    });
+    showToast('作文已保存');
+  }
+
+  function deleteEssay(id) {
+    setDb((prev) => ({ ...prev, essays: (prev.essays || []).filter((item) => item.id !== id) }));
+    showToast('作文已删除');
+  }
+
+  function updatePaperSettings(patch) {
+    setDb((prev) => ({
+      ...prev,
+      settings: { ...prev.settings, paper: { ...prev.settings.paper, ...patch } },
+    }));
+  }
+
+  function recordReview(id, { result, note }) {
+    const now = new Date().toISOString();
+    const record = { id: uid('r'), at: now, result, note: note || '' };
+    const mastery = result === 'good' ? 'mastered' : 'shaky';
+    const current = questions.find((q) => q.id === id);
+    if (current) {
+      const projected = {
+        ...current,
+        reviewRecords: [...(current.reviewRecords || []), record].slice(-80),
+        reviewCount: Number(current.reviewCount || 0) + 1,
+        lastReviewedAt: now,
+        mastery,
+      };
+      const next = nextReviewDate(projected);
+      const labels = { good: '已掌握', fuzzy: '仍模糊', bad: '未掌握' };
+      showToast(`${labels[result]} · 下次复盘 ${formatDate(next, 'MM.DD')}`);
+    }
+    setDb((prev) => ({
+      ...prev,
+      questions: prev.questions.map((q) =>
+        q.id === id
+          ? {
+              ...q,
+              reviewRecords: [...(q.reviewRecords || []), record].slice(-80),
+              reviewCount: Number(q.reviewCount || 0) + 1,
+              lastReviewedAt: now,
+              mastery,
+              updatedAt: now,
+            }
+          : q,
+      ),
+    }));
+  }
+
+  function startReview(focusId = null) {
+    setReviewFocus(focusId);
+    setReviewKey((k) => k + 1);
+    setDetailId(null);
+    navigate('review', { keepFocus: true });
+  }
+
+  function openAI(type, payload = {}) {
+    if (type === 'explain' || type === 'similar') {
+      setAiAction({ type, question: payload, key: Date.now() });
+    } else {
+      setAiAction({ type, focusSubject: payload?.focusSubject || 'all', key: Date.now() });
+    }
+  }
+
+  function configureAI() {
+    setAiAction(null);
+    navigate('settings');
+    setTimeout(() => document.getElementById('ai')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 200);
+  }
+
+  function saveAIResult(type, text) {
+    if (!aiAction?.question) return;
+    const id = aiAction.question.id;
+    setDb((prev) => ({
+      ...prev,
+      questions: prev.questions.map((q) =>
+        q.id === id
+          ? {
+              ...q,
+              ...(type === 'explain' ? { aiExplanation: text } : { aiSimilar: text }),
+              updatedAt: new Date().toISOString(),
+            }
+          : q,
+      ),
+    }));
+    showToast('AI 结果已保存到该错题');
+  }
+
+  function handlePrint() {
+    if (!selectedPaperQuestions.length) {
+      showToast({ type: 'error', message: '请先在组卷篮中选择题目' });
+      return;
+    }
+    const previousTitle = document.title;
+    document.title = settings.paper.title || '高三错题重组卷';
+    const restore = () => {
+      document.title = previousTitle;
+      window.removeEventListener('afterprint', restore);
+    };
+    window.addEventListener('afterprint', restore);
+    setTimeout(() => {
+      window.print();
+      setTimeout(restore, 5000);
+    }, 80);
+  }
+
+  function handleExport() {
+    const safeDb = {
+      ...db,
+      settings: {
+        ...db.settings,
+        ai: { ...db.settings.ai, apiKey: '', visionApiKey: '' },
+        sync: { ...db.settings.sync, token: '' },
+      },
+    };
+    downloadText(`拾遗错题本备份-${formatDate(new Date(), 'YYYYMMDD')}.json`, exportDB(safeDb));
+    showToast('备份已导出（不含 API Key 和同步密钥）');
+  }
+
+  async function handleSync({ endpoint, token, mode }) {
+    const localQuestions = db.questions;
+    const localPaperIds = db.paperIds || [];
+    const localExams = db.exams || [];
+    const localExamPlan = db.examPlan || [];
+    const localEssays = db.essays || [];
+    const result = await syncNow({
+      endpoint,
+      token,
+      mode,
+      questions: localQuestions,
+      paperIds: localPaperIds,
+      exams: localExams,
+      examPlan: localExamPlan,
+      essays: localEssays,
+    });
+    const now = new Date().toISOString();
+    setDb((prev) => {
+      const next =
+        mode === 'pull'
+          ? {
+              questions: result.questions,
+              paperIds: result.paperIds,
+              exams: result.exams || [],
+              examPlan: result.examPlan || [],
+              essays: result.essays || [],
+            }
+          : mergeSnapshots(
+              {
+                questions: prev.questions,
+                paperIds: prev.paperIds || [],
+                exams: prev.exams || [],
+                examPlan: prev.examPlan || [],
+                essays: prev.essays || [],
+              },
+              {
+                questions: result.questions,
+                paperIds: result.paperIds,
+                exams: result.exams || [],
+                examPlan: result.examPlan || [],
+                essays: result.essays || [],
+              },
+            );
+      return {
+        ...prev,
+        questions: next.questions,
+        paperIds: next.paperIds,
+        exams: next.exams || prev.exams || [],
+        examPlan: next.examPlan || prev.examPlan || [],
+        essays: next.essays || prev.essays || [],
+        settings: { ...prev.settings, sync: { ...prev.settings.sync, lastSyncAt: now } },
+      };
+    });
+    return { ...result, localCount: localQuestions.length };
+  }
+
+  async function handleImport(raw) {
+    try {
+      const imported = validateImport(raw);
+      imported.settings = {
+        ...imported.settings,
+        ai: {
+          ...imported.settings.ai,
+          apiKey: settings.ai.apiKey,
+          visionApiKey: settings.ai.visionApiKey,
+          enabled: settings.ai.enabled,
+        },
+        sync: settings.sync,
+      };
+      setDb(imported);
+      showToast(`已导入 ${imported.questions.length} 道错题${imported.essays?.length ? `、${imported.essays.length} 篇作文` : ''}`);
+      return { ok: true, count: imported.questions.length, essays: imported.essays?.length || 0 };
+    } catch (error) {
+      return { ok: false, error: error.message };
+    }
+  }
+
+  function clearAll() {
+    setDb({ ...createEmptyDB(), settings: db.settings });
+    showToast('错题本已清空，设置已保留');
+  }
+
+  async function saveSettings(next) {
+    setDb((prev) => ({ ...prev, settings: next }));
+    return { ok: true };
+  }
+
+  const autoSyncStarted = useRef(false);
+  useEffect(() => {
+    if (!ready || loadError) return undefined;
+    if (autoSyncStarted.current) return undefined;
+    const sync = settings.sync;
+    if (!sync?.enabled || !sync?.autoOnOpen || !sync.endpoint || !sync.token) return;
+    autoSyncStarted.current = true;
+    const timer = setTimeout(async () => {
+      try {
+        const result = await syncNow({
+          endpoint: sync.endpoint,
+          token: sync.token,
+          mode: 'merge',
+          questions: db.questions,
+          paperIds: db.paperIds || [],
+          exams: db.exams || [],
+          examPlan: db.examPlan || [],
+          essays: db.essays || [],
+        });
+        const now = new Date().toISOString();
+        setDb((prev) => {
+          const merged = mergeSnapshots(
+            {
+              questions: prev.questions,
+              paperIds: prev.paperIds || [],
+              exams: prev.exams || [],
+              examPlan: prev.examPlan || [],
+              essays: prev.essays || [],
+            },
+            {
+              questions: result.questions,
+              paperIds: result.paperIds,
+              exams: result.exams || [],
+              examPlan: result.examPlan || [],
+              essays: result.essays || [],
+            },
+          );
+          return {
+            ...prev,
+            questions: merged.questions,
+            paperIds: merged.paperIds,
+            exams: merged.exams || prev.exams || [],
+            examPlan: merged.examPlan || prev.examPlan || [],
+            essays: merged.essays || prev.essays || [],
+            settings: { ...prev.settings, sync: { ...prev.settings.sync, lastSyncAt: now } },
+          };
+        });
+        showToast('自动同步完成');
+      } catch (error) {
+        showToast({ type: 'error', message: '自动同步失败：' + (error.message || '请检查同步服务') });
+      }
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [ready, loadError]);
+
+  if (!ready || loadError) {
+    return (
+      <div className="app-boot">
+        <div className="app-boot__mark">拾</div>
+        {loadError ? (
+          <>
+            <h1>本机数据打不开</h1>
+            <p>{loadError}</p>
+            <p>建议双击项目里的「启动.command」打开，或换用 Chrome / Edge。</p>
+            <button type="button" className="btn primary" onClick={() => window.location.reload()}>重试</button>
+          </>
+        ) : (
+          <>
+            <h1>正在打开错题本…</h1>
+            <p>数据从本机 IndexedDB 读取，不会上传。</p>
+          </>
+        )}
+      </div>
+    );
+  }
+
+  const activeRoute = route;
+  const isPaper = activeRoute === 'paper';
+
+  return (
+    <div className="app">
+      <aside className="sidebar">
+        <button type="button" className="brand" onClick={() => navigate('dashboard')}>
+          <span className="brand__seal">拾</span>
+          <span className="brand__text">
+            <strong>拾遗</strong>
+            <em>高三全科错题本</em>
+          </span>
+        </button>
+
+        <Button icon="plus" className="sidebar__add" onClick={() => openEntry()}>录入错题</Button>
+
+        <nav className="side-nav" aria-label="主导航">
+          <span className="side-nav__label">学习台</span>
+          {NAV.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`side-nav__item ${activeRoute === item.id ? 'is-active' : ''}`}
+              onClick={() => navigate(item.id)}
+            >
+              <Icon name={item.icon} size={19} />
+              <span>{item.label}</span>
+              {item.id === 'bank' && <em className="side-nav__count">{questions.length}</em>}
+              {item.id === 'essays' && essays.length > 0 && <em className="side-nav__count">{essays.length}</em>}
+              {item.id === 'paper' && paperIds.length > 0 && <em className="side-nav__count side-nav__count--accent">{paperIds.length}</em>}
+              {item.id === 'review' && due.length > 0 && <em className="side-nav__dot" />}
+              {item.id === 'checkin' && !checkedInToday && <em className="side-nav__dot" />}
+            </button>
+          ))}
+          <span className="side-nav__label side-nav__label--second">配置</span>
+          <button
+            type="button"
+            className={`side-nav__item ${activeRoute === 'settings' ? 'is-active' : ''}`}
+            onClick={() => navigate('settings')}
+          >
+            <Icon name="settings" size={19} />
+            <span>设置</span>
+            <em className={`side-nav__ai ${aiReady ? 'is-ready' : ''}`}>{aiReady ? 'AI' : '本地'}</em>
+          </button>
+        </nav>
+
+        <div className="sidebar__bottom">
+          <div className="exam-card">
+            <div className="exam-card__top">
+              <span>高考倒计时</span>
+              <span className="exam-card__year">{settings.profile.examDate?.slice(0, 4) || '2027'}</span>
+            </div>
+            <div className="exam-card__days">
+              <strong>{examDays != null && examDays >= 0 ? examDays : '—'}</strong>
+              <em>天</em>
+            </div>
+            <div className="exam-card__bar"><span style={{ width: `${Math.min(100, Math.max(0, 100 - (examDays || 0) / 3))}%` }} /></div>
+            <p>距 {formatDate(settings.profile.examDate, 'YYYY.MM.DD')} 高考</p>
+          </div>
+          <button type="button" className="user-card" onClick={() => navigate('settings')}>
+            <span className="user-card__avatar">{(settings.profile.name || '同').slice(0, 1)}</span>
+            <span className="user-card__body">
+              <strong>{settings.profile.name || '同学'}</strong>
+              <em>{aiReady ? 'AI 已连接' : '数据保存在本机'}</em>
+            </span>
+            <Icon name="chevronRight" size={15} />
+          </button>
+        </div>
+      </aside>
+
+      <div className="mobile-topbar">
+        <button type="button" className="brand brand--mobile" onClick={() => navigate('dashboard')}>
+          <span className="brand__seal">拾</span>
+          <span className="brand__text"><strong>拾遗</strong><em>高三错题本</em></span>
+        </button>
+        <div className="mobile-topbar__actions">
+          <span className="mobile-exam">D-{examDays != null ? examDays : '—'}</span>
+          <button type="button" className="mobile-icon-btn" onClick={() => navigate('settings')} aria-label="设置">
+            <Icon name="settings" size={19} />
+          </button>
+          <button type="button" className="mobile-icon-btn mobile-icon-btn--accent" onClick={() => openEntry()} aria-label="录入错题">
+            <Icon name="plus" size={20} />
+          </button>
+        </div>
+      </div>
+
+      <main className={`main ${isPaper ? 'main--paper' : ''}`}>
+        {activeRoute === 'dashboard' && (
+          <Dashboard
+            questions={questions}
+            settings={settings}
+            onAdd={() => openEntry()}
+            onNavigate={navigate}
+            onOpen={(q) => setDetailId(q.id)}
+            onStartReview={() => startReview()}
+            onAI={openAI}
+          />
+        )}
+        {activeRoute === 'bank' && (
+          <QuestionBank
+            questions={questions}
+            paperIds={paperIds}
+            preset={bankPreset}
+            onAdd={() => openEntry()}
+            onOpen={(q) => setDetailId(q.id)}
+            onTogglePaper={togglePaper}
+            onClearPaper={clearPaper}
+            onNavigatePaper={() => navigate('paper')}
+            onToggleFavorite={toggleFavorite}
+          />
+        )}
+        {activeRoute === 'paper' && (
+          <PaperBuilder
+            questions={questions}
+            paperIds={paperIds}
+            paperSettings={settings.paper}
+            onTogglePaper={togglePaper}
+            onClearPaper={clearPaper}
+            onUpdatePaperSettings={updatePaperSettings}
+            onReorderPaper={reorderPaper}
+            onPrint={handlePrint}
+            onAdd={() => openEntry()}
+          />
+        )}
+        {activeRoute === 'analysis' && (
+          <Analysis
+            questions={questions}
+            settings={settings}
+            preset={analysisPreset}
+            onAI={openAI}
+            onOpen={(q) => setDetailId(q.id)}
+            onNavigate={navigate}
+            onAdd={() => openEntry()}
+          />
+        )}
+        {activeRoute === 'exams' && (
+          <Exams
+            exams={exams}
+            examPlan={examPlan}
+            settings={settings}
+            ai={settings.ai}
+            onSaveExam={saveExam}
+            onDeleteExam={deleteExam}
+            onSavePlan={saveExamPlan}
+            onDeletePlan={deleteExamPlan}
+            onAI={openAI}
+          />
+        )}
+        {activeRoute === 'essays' && (
+          <Essays
+            essays={essays}
+            ai={settings.ai}
+            onSaveEssay={saveEssay}
+            onDeleteEssay={deleteEssay}
+            onOpenSettings={() => navigate('settings')}
+            onToast={showToast}
+          />
+        )}
+        {activeRoute === 'checkin' && (
+          <Checkin questions={questions} onAdd={() => openEntry()} />
+        )}
+        {activeRoute === 'review' && (
+          <Review
+            questions={questions}
+            focusId={reviewFocus}
+            sessionKey={reviewKey}
+            onReview={recordReview}
+            onOpen={(q) => setDetailId(q.id)}
+            onAI={openAI}
+            onNavigate={navigate}
+            onAdd={() => openEntry()}
+          />
+        )}
+        {activeRoute === 'settings' && (
+          <Settings
+            questions={questions}
+            settings={settings}
+            storageBytes={storageEstimate.usage || 0}
+            storageEstimate={storageEstimate}
+            paperCount={paperIds.length}
+            onSaveSettings={saveSettings}
+            onExport={handleExport}
+            onImport={handleImport}
+            onClearData={clearAll}
+            onClearPaper={clearPaper}
+            onSync={handleSync}
+            onToast={showToast}
+          />
+        )}
+      </main>
+
+      <nav className="mobile-nav" aria-label="移动端导航">
+        {NAV.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={activeRoute === item.id ? 'is-active' : ''}
+            onClick={() => navigate(item.id)}
+          >
+            <span className="mobile-nav__icon">
+              <Icon name={item.icon} size={20} />
+              {item.id === 'review' && due.length > 0 && <i />}
+              {item.id === 'checkin' && !checkedInToday && <i />}
+              {item.id === 'paper' && paperIds.length > 0 && <b>{paperIds.length}</b>}
+            </span>
+            <span>{item.short || item.label.replace('打印', '')}</span>
+          </button>
+        ))}
+      </nav>
+
+      <EntryModal
+        open={entryOpen}
+        initial={editing}
+        onClose={closeEntry}
+        onSave={handleSaveQuestion}
+        ai={settings.ai}
+        onOpenSettings={() => {
+          closeEntry();
+          navigate('settings');
+        }}
+      />
+
+      <QuestionDrawer
+        question={detailQuestion}
+        open={Boolean(detailQuestion)}
+        onClose={() => setDetailId(null)}
+        onEdit={(q) => { setDetailId(null); openEntry(q); }}
+        onDelete={deleteQuestion}
+        onToggleFavorite={toggleFavorite}
+        onAddPaper={togglePaper}
+        isInPaper={detailQuestion ? paperIds.includes(detailQuestion.id) : false}
+        onStartReview={startReview}
+        onAI={openAI}
+        aiReady={aiReady}
+        onConfigureAI={configureAI}
+        onSaveAIResult={saveAIResult}
+      />
+
+      <AIModal
+        open={Boolean(aiAction)}
+        action={aiAction}
+        ai={settings.ai}
+        questions={questions}
+        settings={settings}
+        exams={exams}
+        examPlan={examPlan}
+        onClose={() => setAiAction(null)}
+        onNeedConfig={configureAI}
+        onSaveResult={saveAIResult}
+      />
+
+      <Toast toast={toast} onClose={() => setToast(null)} />
+
+      {createPortal(
+        <div id="print-root" aria-hidden="true">
+          <PaperDocument questions={selectedPaperQuestions} settings={settings.paper} forPrint />
+        </div>,
+        document.body,
+      )}
+    </div>
+  );
+}

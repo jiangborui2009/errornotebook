@@ -1,0 +1,828 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import Icon from './Icon.jsx';
+import { Badge, Button, Field, IconButton, Modal, Stars } from './ui.jsx';
+import { DIFFICULTY, ERROR_TYPES, KNOWLEDGE, STAR_LABELS, SUBJECTS, classifyQuestion, knowledgeFor } from '../data/taxonomy.js';
+import { compressImage, fileToImage, parseOCRText, recognizeImage } from '../lib/ocr.js';
+import { latexToText } from '../lib/latex.js';
+import { aiVisionModel, isVisionReady, ocrImageWithAI } from '../lib/ai.js';
+import { uid } from '../lib/format.js';
+
+const blankForm = {
+  subject: 'math',
+  knowledge: 'math-function',
+  stem: '',
+  answer: '',
+  myAnswer: '',
+  analysis: '',
+  wrongReason: '',
+  mistakeType: '概念不清',
+  difficulty: 3,
+  stars: 3,
+  tags: [],
+  source: '',
+  image: '',
+  analysisImage: '',
+};
+
+function initForm(initial) {
+  if (!initial) return { ...blankForm };
+  return {
+    ...blankForm,
+    ...initial,
+    knowledge: initial.knowledge || knowledgeFor(initial.subject)[0]?.id || '',
+    tags: Array.isArray(initial.tags) ? initial.tags : [],
+  };
+}
+
+const BLANK_OCR = { status: 'idle', engine: '', progress: 0, confidence: null, text: '', error: '', model: '', converted: false };
+
+export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenSettings }) {
+  const [form, setForm] = useState(blankForm);
+  const [errors, setErrors] = useState({});
+  const [tagInput, setTagInput] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [imagePreview, setImagePreview] = useState('');
+  const [imageInfo, setImageInfo] = useState(null);
+  const [ocrState, setOcrState] = useState({ ...BLANK_OCR });
+  const [answerImagePreview, setAnswerImagePreview] = useState('');
+  const [answerBusy, setAnswerBusy] = useState(false);
+  const [answerStatus, setAnswerStatus] = useState('');
+  const [questionMode, setQuestionMode] = useState('ai');
+  const [answerMode, setAnswerMode] = useState('ai');
+  const [dragging, setDragging] = useState(false);
+  const [notice, setNotice] = useState('');
+  const albumRef = useRef(null);
+  const cameraRef = useRef(null);
+  const answerFileRef = useRef(null);
+  const pasteTargetRef = useRef('question');
+
+  useEffect(() => {
+    if (!open) return;
+    const next = initForm(initial);
+    setForm(next);
+    setErrors({});
+    setTagInput('');
+    setSaving(false);
+    setImagePreview(initial?.image || '');
+    setImageInfo(null);
+    setOcrState({ ...BLANK_OCR });
+    setAnswerImagePreview(initial?.analysisImage || '');
+    setAnswerBusy(false);
+    setAnswerStatus('');
+    setQuestionMode('ai');
+    setAnswerMode('ai');
+    pasteTargetRef.current = 'question';
+    setNotice('');
+  }, [open, initial]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPaste = (event) => {
+      const items = event.clipboardData?.items;
+      if (!items) return;
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].type?.startsWith('image/')) {
+          const file = items[i].getAsFile();
+          if (file) {
+            event.preventDefault();
+            if (pasteTargetRef.current === 'answer') handleAnswerFile(file);
+            else handleFile(file);
+            return;
+          }
+        }
+      }
+    };
+    document.addEventListener('paste', onPaste);
+    return () => document.removeEventListener('paste', onPaste);
+  }, [open]);
+
+  const visionReady = isVisionReady(ai);
+  const visionModel = aiVisionModel(ai);
+  const knowledgeList = KNOWLEDGE[form.subject] || [];
+  const suggestion = useMemo(
+    () => classifyQuestion(`${form.stem}\n${form.wrongReason}`),
+    [form.stem, form.wrongReason],
+  );
+  const showSuggestion =
+    suggestion &&
+    form.stem.trim().length >= 8 &&
+    (suggestion.subject !== form.subject || (suggestion.knowledge && suggestion.knowledge !== form.knowledge));
+
+  function set(key, value) {
+    setForm((prev) => ({ ...prev, [key]: value }));
+    if (errors[key]) setErrors((prev) => ({ ...prev, [key]: '' }));
+  }
+
+  function applySuggestion() {
+    if (!suggestion) return;
+    const nextKnowledge =
+      suggestion.knowledge && KNOWLEDGE[suggestion.subject]?.some((k) => k.id === suggestion.knowledge)
+        ? suggestion.knowledge
+        : KNOWLEDGE[suggestion.subject]?.[0]?.id;
+    setForm((prev) => ({
+      ...prev,
+      subject: suggestion.subject,
+      knowledge: nextKnowledge,
+      mistakeType: suggestion.mistakeType || prev.mistakeType,
+    }));
+    setNotice('已应用本地自动归类，可继续手动调整。');
+  }
+
+  async function handleFile(file) {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setOcrState((s) => ({ ...s, status: 'error', error: '请选择图片文件。' }));
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      setOcrState((s) => ({ ...s, status: 'error', error: '图片超过 20MB，请压缩后再试。' }));
+      return;
+    }
+    try {
+      const image = await fileToImage(file);
+      setImagePreview(image.dataUrl);
+      setImageInfo({ width: image.width, height: image.height, name: file.name });
+      setOcrState({ ...BLANK_OCR, status: 'ready' });
+      setNotice('');
+    } catch (error) {
+      setOcrState((s) => ({ ...s, status: 'error', error: error.message }));
+    }
+  }
+
+  async function handleAnswerFile(file) {
+    if (!file) return;
+    if (!file.type?.startsWith('image/')) {
+      setAnswerStatus('请选择图片文件');
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      setAnswerStatus('图片超过 20MB，请压缩后再试');
+      return;
+    }
+    try {
+      const image = await fileToImage(file);
+      setAnswerImagePreview(image.dataUrl);
+      setAnswerStatus('原图已准备好，可 AI 识图、本地 OCR 或直接保存');
+    } catch (error) {
+      setAnswerStatus(error.message || '图片读取失败');
+    }
+  }
+
+  function applyAnswerText(rawText, engine) {
+    const raw = String(rawText || '');
+    const text = latexToText(raw);
+    const parsed = parseOCRText(text);
+    const fallback = !parsed.answer && !parsed.analysis && !parsed.myAnswer && !parsed.wrongReason ? parsed.stem : '';
+    if (!parsed.answer && !parsed.analysis && !parsed.myAnswer && !parsed.wrongReason && !fallback) {
+      throw new Error('没有识别到答案或解析文字');
+    }
+    setForm((prev) => ({
+      ...prev,
+      answer: prev.answer.trim() ? prev.answer : parsed.answer,
+      myAnswer: prev.myAnswer?.trim() ? prev.myAnswer : (parsed.myAnswer || ''),
+      analysis: prev.analysis.trim() ? prev.analysis : (parsed.analysis || fallback),
+      wrongReason: prev.wrongReason.trim() ? prev.wrongReason : parsed.wrongReason,
+    }));
+    setAnswerStatus(engine === 'ai' ? 'AI 识图完成，已填入答案与解析空白字段' : 'OCR 完成，已填入答案与解析空白字段');
+  }
+
+  async function runAnswerAI() {
+    if (!answerImagePreview || !visionReady || answerBusy) return;
+    setAnswerBusy(true);
+    setAnswerStatus('AI 正在识别答案/解析…');
+    try {
+      const result = await ocrImageWithAI(ai, answerImagePreview, {
+        instruction: '请识别图片中的答案、解析、错因内容。原样输出，并尽量按“答案：”“解析：”“我的答案：”“错因：”标题分行；不要解答、不要添加解释。',
+      });
+      applyAnswerText(result.content, 'ai');
+    } catch (error) {
+      setAnswerStatus(error.message || 'AI 识图失败');
+    } finally {
+      setAnswerBusy(false);
+    }
+  }
+
+  async function runAnswerLocal() {
+    if (!answerImagePreview || answerBusy) return;
+    setAnswerBusy(true);
+    setAnswerStatus('正在本地识别…');
+    try {
+      const lang = form.subject === 'english' ? 'eng' : 'chi_sim';
+      const result = await recognizeImage(
+        answerImagePreview,
+        (progress) => setAnswerStatus('正在本地识别 ' + Math.round(progress * 100) + '%'),
+        lang,
+      );
+      applyAnswerText(result.text, 'local');
+    } catch (error) {
+      setAnswerStatus(error.message || 'OCR 识别失败');
+    } finally {
+      setAnswerBusy(false);
+    }
+  }
+
+  function applyRecognition(rawText, meta = {}) {
+    const raw = String(rawText || '');
+    const text = latexToText(raw);
+    const hadLatex = /\$|\\[a-zA-Z]+|\\\(|\\\[|\^[A-Za-z0-9{(\\]|_[A-Za-z0-9{(\\]/.test(raw);
+    const parsed = parseOCRText(text);
+    if (!parsed.stem && !parsed.answer) {
+      throw new Error('没有识别到文字，请换一张更清晰、正向的图片。');
+    }
+    setForm((prev) => ({
+      ...prev,
+      stem: prev.stem.trim() ? prev.stem : parsed.stem,
+      answer: prev.answer.trim() ? prev.answer : parsed.answer,
+      myAnswer: prev.myAnswer?.trim() ? prev.myAnswer : (parsed.myAnswer || ''),
+      analysis: prev.analysis.trim() ? prev.analysis : parsed.analysis,
+      wrongReason: prev.wrongReason.trim() ? prev.wrongReason : parsed.wrongReason,
+    }));
+    setOcrState({
+      status: 'done',
+      engine: meta.engine || 'local',
+      progress: 1,
+      confidence: meta.confidence ?? null,
+      text,
+      error: '',
+      model: meta.model || '',
+      converted: hadLatex && text !== raw.trim(),
+    });
+    setNotice(
+      meta.engine === 'ai'
+        ? 'AI 识图完成，已填入空白字段；公式和符号请再核对一遍。'
+        : 'OCR 识别完成，已填入空白字段；请核对题干与公式。',
+    );
+    const auto = classifyQuestion(parsed.stem);
+    if (auto) {
+      setForm((prev) => ({
+        ...prev,
+        subject: auto.subject,
+        knowledge:
+          auto.knowledge && KNOWLEDGE[auto.subject]?.some((k) => k.id === auto.knowledge)
+            ? auto.knowledge
+            : KNOWLEDGE[auto.subject]?.[0]?.id || prev.knowledge,
+      }));
+    }
+  }
+
+  async function runOCR() {
+    if (!imagePreview) return;
+    setOcrState({ ...BLANK_OCR, status: 'running', engine: 'local', progress: 0.02 });
+    try {
+      const lang = form.subject === 'english' ? 'eng' : 'chi_sim';
+      const result = await recognizeImage(
+        imagePreview,
+        (progress) => {
+          setOcrState((s) => (s.status === 'running' && s.engine === 'local' ? { ...s, progress } : s));
+        },
+        lang,
+      );
+      applyRecognition(result.text, { engine: 'local', confidence: result.confidence });
+    } catch (error) {
+      setOcrState({ ...BLANK_OCR, status: 'error', engine: 'local', error: error.message || 'OCR 识别失败' });
+    }
+  }
+
+  async function runAIOcr() {
+    if (!imagePreview) return;
+    if (!visionReady) {
+      setOcrState({
+        ...BLANK_OCR,
+        status: 'error',
+        engine: 'ai',
+        error: 'AI 识图还没有配置：请在设置里填写识图服务的 Base URL、API Key 和模型，推荐智谱 GLM-4V-Flash（免费）。',
+      });
+      return;
+    }
+    setOcrState({ ...BLANK_OCR, status: 'running', engine: 'ai', progress: 0.08, model: visionModel });
+    try {
+      const result = await ocrImageWithAI(ai, imagePreview, {
+        onProgress: (progress) => {
+          setOcrState((s) => (s.status === 'running' && s.engine === 'ai' ? { ...s, progress } : s));
+        },
+      });
+      applyRecognition(result.content, { engine: 'ai', model: result.model || visionModel });
+    } catch (error) {
+      setOcrState({
+        ...BLANK_OCR,
+        status: 'error',
+        engine: 'ai',
+        error: error.message || 'AI 识图失败',
+        model: visionModel,
+      });
+    }
+  }
+
+  async function overwriteWithOCR() {
+    if (!ocrState.text) return;
+    const parsed = parseOCRText(ocrState.text);
+    setForm((prev) => ({
+      ...prev,
+      stem: parsed.stem || prev.stem,
+      answer: parsed.answer || prev.answer,
+      myAnswer: parsed.myAnswer || prev.myAnswer || '',
+      analysis: parsed.analysis || prev.analysis,
+      wrongReason: parsed.wrongReason || prev.wrongReason,
+    }));
+    setNotice('已用识别结果覆盖对应字段。');
+  }
+
+  function addTag(raw) {
+    const value = raw.trim().replace(/^#/, '').slice(0, 18);
+    if (!value) return;
+    if (form.tags.includes(value)) {
+      setTagInput('');
+      return;
+    }
+    if (form.tags.length >= 8) {
+      setNotice('最多添加 8 个自定义标签。');
+      return;
+    }
+    set('tags', [...form.tags, value]);
+    setTagInput('');
+  }
+
+  function validate() {
+    const next = {};
+    if (!form.subject) next.subject = '请选择学科';
+    if (!form.knowledge) next.knowledge = '请选择知识点';
+    if (!form.stem.trim()) next.stem = '题干不能为空';
+    if (form.stem.trim().length > 6000) next.stem = '题干过长，请精简到 6000 字以内';
+    setErrors(next);
+    return Object.keys(next).length === 0;
+  }
+
+  async function handleSave(keepOpen = false) {
+    if (!validate()) return;
+    setSaving(true);
+    try {
+      let storedImage = form.image || '';
+      if (imagePreview && imagePreview !== form.image) {
+        storedImage = await compressImage(imagePreview);
+      }
+      let storedAnalysisImage = form.analysisImage || '';
+      if (answerImagePreview && answerImagePreview !== form.analysisImage) {
+        storedAnalysisImage = await compressImage(answerImagePreview);
+      }
+      const payload = {
+        ...form,
+        id: initial?.id || uid('q'),
+        stem: form.stem.trim(),
+        answer: form.answer.trim(),
+        myAnswer: form.myAnswer?.trim() || '',
+        analysis: form.analysis.trim(),
+        wrongReason: form.wrongReason.trim(),
+        source: form.source.trim(),
+        tags: form.tags,
+        image: storedImage,
+        analysisImage: storedAnalysisImage,
+        createdAt: initial?.createdAt || new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        reviewRecords: initial?.reviewRecords || [],
+        reviewCount: initial?.reviewCount || 0,
+        lastReviewedAt: initial?.lastReviewedAt || '',
+        mastery: initial?.mastery || 'new',
+        favorite: initial?.favorite || false,
+        aiExplanation: initial?.aiExplanation || '',
+        aiSimilar: initial?.aiSimilar || '',
+      };
+      await onSave(payload);
+      if (keepOpen) {
+        setForm(initForm(null));
+        setImagePreview('');
+        setOcrState({ ...BLANK_OCR });
+        setAnswerImagePreview('');
+        setAnswerStatus('');
+        setNotice('已保存，可以继续录入下一题。');
+      } else {
+        onClose?.();
+      }
+    } catch (error) {
+      setNotice(error.message || '保存失败');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function handleDrop(e) {
+    e.preventDefault();
+    setDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) handleFile(file);
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={initial ? '编辑错题' : '录入错题'}
+      subtitle={initial ? '修改后会实时更新薄弱点分析' : '拍照识别或手动录入，30 秒内建档'}
+      size="xl"
+      className="entry-modal"
+      footer={
+        <>
+          <span className="entry-footer-note">
+            <Icon name="shield" size={14} />
+            数据仅保存在本机浏览器
+          </span>
+          <div className="entry-footer-actions">
+            <Button variant="ghost" onClick={onClose}>取消</Button>
+            {!initial && (
+              <Button variant="secondary" onClick={() => handleSave(true)} disabled={saving}>
+                保存并继续
+              </Button>
+            )}
+            <Button icon="check" onClick={() => handleSave(false)} loading={saving}>
+              {initial ? '保存修改' : '保存错题'}
+            </Button>
+          </div>
+        </>
+      }
+    >
+      <div className="entry-form">
+        <div className="entry-section">
+          <div className="entry-section__head">
+            <span className="step-no">01</span>
+            <div>
+              <h3>学科与知识点</h3>
+              <p>六科考纲知识点库，支持录入后自动归类</p>
+            </div>
+          </div>
+          <div className="subject-picks">
+            {SUBJECTS.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                className={`subject-pick ${form.subject === s.id ? 'is-active' : ''}`}
+                style={{ '--subject': s.color, '--subject-soft': s.soft }}
+                onClick={() => {
+                  setForm((prev) => ({
+                    ...prev,
+                    subject: s.id,
+                    knowledge: KNOWLEDGE[s.id]?.[0]?.id || '',
+                  }));
+                }}
+              >
+                <span className="subject-pick__char">{s.short}</span>
+                {s.name}
+              </button>
+            ))}
+          </div>
+          <div className="entry-row entry-row--knowledge">
+            <Field label="章节 / 知识点" required error={errors.knowledge}>
+              <select value={form.knowledge} onChange={(e) => set('knowledge', e.target.value)}>
+                {knowledgeList.map((k) => (
+                  <option key={k.id} value={k.id}>{k.name}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="来源 / 试卷" hint="选填">
+              <input
+                type="text"
+                value={form.source}
+                onChange={(e) => set('source', e.target.value)}
+                placeholder="如：2027 届高三上 · 周测三"
+              />
+            </Field>
+            {showSuggestion && (
+              <button type="button" className="classify-hint" onClick={applySuggestion}>
+                <Icon name="sparkles" size={16} />
+                <span>
+                  本地识别为 <strong>{SUBJECTS.find((s) => s.id === suggestion.subject)?.name}</strong>
+                  {suggestion.knowledgeName && <> · {suggestion.knowledgeName}</>}
+                </span>
+                <em>一键应用</em>
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="entry-section">
+          <div className="entry-section__head">
+            <span className="step-no">02</span>
+            <div>
+              <h3>题目内容</h3>
+              <p>可拍照 OCR，也可直接手打；公式可用文字表达</p>
+            </div>
+            <div className="mode-switch" role="tablist" aria-label="题目录入方式">
+              <button type="button" className={questionMode === 'ai' ? 'is-active' : ''} onClick={() => setQuestionMode('ai')}>AI 识图</button>
+              <button type="button" className={questionMode === 'manual' ? 'is-active' : ''} onClick={() => setQuestionMode('manual')}>手动输入</button>
+            </div>
+          </div>
+
+          <div className={`ocr-zone ${dragging ? 'is-dragging' : ''}`}>
+            <div
+              className={`ocr-zone__drop ${imagePreview ? 'has-image' : ''}`}
+              onClick={() => { pasteTargetRef.current = 'question'; }}
+              onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={handleDrop}
+            >
+              {imagePreview ? (
+                <>
+                  <img src={imagePreview} alt="错题题目预览" />
+                  <div className="ocr-zone__image-actions">
+                    <IconButton icon="trash" label="移除图片" size={15} variant="light" onClick={() => { setImagePreview(''); setImageInfo(null); setOcrState({ ...BLANK_OCR }); }} />
+                  </div>
+                </>
+              ) : (
+                <div className="ocr-zone__empty">
+                  <Icon name="scan" size={24} />
+                  <strong>放入题目图片</strong>
+                  <span>支持 JPG / PNG，可 Ctrl/⌘+V 粘贴，原图会保存</span>
+                  <div className="ocr-zone__buttons">
+                    <Button size="sm" variant="secondary" icon="image" onClick={() => albumRef.current?.click()}>
+                      相册导入
+                    </Button>
+                    <Button size="sm" variant="ghost" icon="camera" onClick={() => cameraRef.current?.click()}>
+                      拍照
+                    </Button>
+                  </div>
+                </div>
+              )}
+              <input
+                ref={albumRef}
+                type="file"
+                accept="image/*"
+                hidden
+                onChange={(e) => { handleFile(e.target.files?.[0]); e.target.value = ''; }}
+              />
+              <input
+                ref={cameraRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                hidden
+                onChange={(e) => { handleFile(e.target.files?.[0]); e.target.value = ''; }}
+              />
+            </div>
+            <div className="ocr-zone__side">
+              {!imagePreview && (
+                <p className="ocr-hint">
+                  支持相册、拍照或 Ctrl/⌘+V 粘贴。原图会随错题保存；手动模式只存图不识别，AI 模式可把图发给识图模型。
+                </p>
+              )}
+              {imagePreview && (
+                <>
+                  <div className="ocr-actions">
+                    {questionMode === 'ai' && (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          icon="sparkles"
+                          onClick={runAIOcr}
+                          loading={ocrState.status === 'running' && ocrState.engine === 'ai'}
+                          disabled={!visionReady}
+                        >
+                          AI 识图
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          icon="scan"
+                          onClick={runOCR}
+                          loading={ocrState.status === 'running' && ocrState.engine === 'local'}
+                        >
+                          {ocrState.status === 'done' && ocrState.engine === 'local' ? '重新识别' : '本地 OCR'}
+                        </Button>
+                      </>
+                    )}
+                    <Button size="sm" variant="ghost" icon="image" onClick={() => albumRef.current?.click()}>换图</Button>
+                  </div>
+                  {questionMode === 'manual' && (
+                    <p className="ocr-hint">手动输入模式：图片只作为原图保存，不做识别；直接在下面的题干里输入即可。</p>
+                  )}
+                  {questionMode === 'ai' && !visionReady && (
+                    <div className="ocr-ai-hint">
+                      <Icon name="sparkles" size={14} />
+                      <span>AI 识图对公式更准，推荐智谱 GLM-4V-Flash（免费）。</span>
+                      <button type="button" onClick={onOpenSettings}>去配置</button>
+                    </div>
+                  )}
+                  {questionMode === 'ai' && ocrState.status === 'running' && ocrState.engine === 'local' && (
+                    <div className="ocr-progress">
+                      <div className="ocr-progress__head">
+                        <span>正在本地识别文字</span>
+                        <span>{Math.round(ocrState.progress * 100)}%</span>
+                      </div>
+                      <div className="ocr-progress__bar"><span style={{ width: `${ocrState.progress * 100}%` }} /></div>
+                      <small>首次加载语言包后，后续识别可离线使用。</small>
+                    </div>
+                  )}
+                  {questionMode === 'ai' && ocrState.status === 'running' && ocrState.engine === 'ai' && (
+                    <div className="ocr-progress">
+                      <div className="ocr-progress__head">
+                        <span>AI 正在识别题目</span>
+                        <span>请稍候</span>
+                      </div>
+                      <div className="ocr-progress__bar is-indeterminate"><span /></div>
+                      <small>视觉模型正在还原公式与排版，通常 5–20 秒。</small>
+                    </div>
+                  )}
+                  {questionMode === 'ai' && ocrState.status === 'done' && (
+                    <div className="ocr-result">
+                      <div className="ocr-result__head">
+                        <Badge tone="success" icon="checkCircle">
+                          {ocrState.engine === 'ai' ? 'AI 识图完成' : '识别完成'}
+                        </Badge>
+                        <span>
+                          {ocrState.engine === 'ai'
+                            ? `模型 ${ocrState.model || visionModel}`
+                            : `置信度 ${ocrState.confidence}%`}
+                        </span>
+                      </div>
+                      <p>
+                        {ocrState.engine === 'ai'
+                          ? '已按标题拆分并填入下方空白字段，公式请再核对一遍。'
+                          : '已按“答案 / 解析 / 错因”标题自动拆分，填入下方空白字段。'}
+                      </p>
+                      {ocrState.converted && (
+                        <p className="ocr-converted">已将 LaTeX 公式转换为可读符号</p>
+                      )}
+                      <div className="ocr-result__actions">
+                        <button type="button" onClick={overwriteWithOCR}>覆盖已填内容</button>
+                        <button type="button" onClick={() => setOcrState((s) => ({ ...s, text: '' }))}>收起原文</button>
+                      </div>
+                      {ocrState.text && (
+                        <details>
+                          <summary>{ocrState.converted ? '查看转换后的识别文本' : '查看识别原文'}</summary>
+                          <pre>{ocrState.text}</pre>
+                        </details>
+                      )}
+                    </div>
+                  )}
+                  {questionMode === 'ai' && ocrState.status === 'error' && (
+                    <div className="inline-error">
+                      <Icon name="alert" size={15} />
+                      <span>{ocrState.error}</span>
+                      {ocrState.engine === 'ai' && !visionReady && (
+                        <button type="button" className="inline-error__link" onClick={onOpenSettings}>去设置</button>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+              {questionMode === 'ai' && notice && <div className="inline-note">{notice}</div>}
+            </div>
+          </div>
+
+          <Field label="题干" required error={errors.stem} hint={`${form.stem.length} 字`}>
+            <textarea
+              rows={5}
+              className="textarea--stem"
+              value={form.stem}
+              onChange={(e) => set('stem', e.target.value)}
+              placeholder="输入或粘贴题目原文。OCR 后可在此二次编辑，公式可用 x²、√、≤ 等符号。"
+            />
+          </Field>
+        </div>
+
+        <div className="entry-section">
+          <div className="entry-section__head">
+            <span className="step-no">03</span>
+            <div>
+              <h3>答案、解析与错因</h3>
+              <p>错因比答案更重要，复盘和组卷会用到</p>
+            </div>
+            <div className="mode-switch" role="tablist" aria-label="答案录入方式">
+              <button type="button" className={answerMode === 'ai' ? 'is-active' : ''} onClick={() => setAnswerMode('ai')}>AI 识图</button>
+              <button type="button" className={answerMode === 'manual' ? 'is-active' : ''} onClick={() => setAnswerMode('manual')}>手动输入</button>
+            </div>
+          </div>
+
+          <div
+            className={`answer-image-box ${answerImagePreview ? 'has-image' : ''}`}
+            onClick={() => { pasteTargetRef.current = 'answer'; }}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => { e.preventDefault(); handleAnswerFile(e.dataTransfer.files?.[0]); }}
+          >
+            <div className="answer-image-thumb">
+              {answerImagePreview ? (
+                <img src={answerImagePreview} alt="答案与解析原图" />
+              ) : (
+                <span><Icon name="image" size={20} />答案 / 解析原图</span>
+              )}
+            </div>
+            <div className="answer-image-body">
+              <div className="answer-image-title">
+                <strong>答案 / 解析原图</strong>
+                <span>先点一下这里，再 Ctrl/⌘+V 粘贴；AI 识图只填答案、解析和错因，不改题干</span>
+              </div>
+              <div className="answer-image-actions">
+                <input
+                  ref={answerFileRef}
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={(e) => { handleAnswerFile(e.target.files?.[0]); e.target.value = ''; }}
+                />
+                <Button size="sm" variant="secondary" icon="image" onClick={() => answerFileRef.current?.click()}>上传</Button>
+                {answerMode === 'ai' && (
+                  <>
+                    <Button size="sm" variant="secondary" icon="sparkles" onClick={runAnswerAI} loading={answerBusy} disabled={!answerImagePreview || !visionReady}>AI 识图</Button>
+                    <Button size="sm" variant="ghost" icon="scan" onClick={runAnswerLocal} loading={answerBusy} disabled={!answerImagePreview}>本地 OCR</Button>
+                  </>
+                )}
+                {answerImagePreview && <Button size="sm" variant="ghost" onClick={() => { setAnswerImagePreview(''); setAnswerStatus(''); }}>移除</Button>}
+                {answerMode === 'manual' && <span className="answer-image-hint">手动模式：图片只作为原图保存，不做识别</span>}
+                {answerMode === 'ai' && !visionReady && <span className="answer-image-hint">AI 识图需先在设置里配置识图模型</span>}
+                {answerMode === 'ai' && answerStatus && <span className="answer-image-status">{answerStatus}</span>}
+              </div>
+            </div>
+          </div>
+
+          <div className="entry-grid entry-grid--two">
+            <Field label="正确答案" hint="选填，建议补全">
+              <textarea rows={3} value={form.answer} onChange={(e) => set('answer', e.target.value)} placeholder="正确答案 / 关键结论" />
+            </Field>
+            <Field label="我的错误答案" hint="选填，便于对比">
+              <textarea rows={3} value={form.myAnswer} onChange={(e) => set('myAnswer', e.target.value)} placeholder="当时写错的答案 / 错误结论" />
+            </Field>
+          </div>
+          <Field label="解题思路 / 解析" hint="选填">
+            <textarea rows={3} value={form.analysis} onChange={(e) => set('analysis', e.target.value)} placeholder="关键步骤、公式、易错提醒" />
+          </Field>
+          <Field label="我的错因" hint="用自己的话写，复盘时优先看">
+            <textarea rows={2} value={form.wrongReason} onChange={(e) => set('wrongReason', e.target.value)} placeholder="例：求导后漏掉极值点，只代入了区间端点。" />
+          </Field>
+        </div>
+
+        <div className="entry-section">
+          <div className="entry-section__head">
+            <span className="step-no">04</span>
+            <div>
+              <h3>难度、错因与标签</h3>
+              <p>用于筛选、组卷和分析，不影响保存</p>
+            </div>
+          </div>
+          <div className="entry-grid entry-grid--meta">
+            <Field label="难度分级">
+              <div className="difficulty-picker">
+                {[1, 2, 3, 4, 5].map((level) => (
+                  <button
+                    key={level}
+                    type="button"
+                    className={`difficulty-pick ${Number(form.difficulty) === level ? 'is-active' : ''}`}
+                    onClick={() => set('difficulty', level)}
+                  >
+                    <span>D{level}</span>
+                    <em>{DIFFICULTY[level].name}</em>
+                  </button>
+                ))}
+              </div>
+            </Field>
+            <Field label="错题星级" hint={STAR_LABELS[form.stars]}>
+              <div className="stars-picker">
+                <Stars value={form.stars} onChange={(n) => set('stars', n)} size={23} label={false} />
+                <span className="stars-picker__label">{STAR_LABELS[form.stars]}</span>
+              </div>
+            </Field>
+          </div>
+          <Field label="错误类型" required>
+            <div className="error-picks">
+              {ERROR_TYPES.map((type) => (
+                <button
+                  key={type.id}
+                  type="button"
+                  className={`error-pick ${form.mistakeType === type.id ? 'is-active' : ''}`}
+                  onClick={() => set('mistakeType', type.id)}
+                >
+                  <span>{type.short}</span>
+                  {type.name}
+                </button>
+              ))}
+            </div>
+          </Field>
+          <Field label="自定义标签" hint="回车添加，最多 8 个">
+            <div className="tag-input">
+              {form.tags.map((tag) => (
+                <span className="tag" key={tag}>
+                  #{tag}
+                  <button type="button" onClick={() => set('tags', form.tags.filter((t) => t !== tag))} aria-label={`删除标签 ${tag}`}>
+                    <Icon name="close" size={11} />
+                  </button>
+                </span>
+              ))}
+              <input
+                value={tagInput}
+                onChange={(e) => setTagInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ',') {
+                    e.preventDefault();
+                    addTag(tagInput);
+                  }
+                  if (e.key === 'Backspace' && !tagInput && form.tags.length) {
+                    set('tags', form.tags.slice(0, -1));
+                  }
+                }}
+                onBlur={() => tagInput && addTag(tagInput)}
+                placeholder={form.tags.length ? '继续添加…' : '如：圆锥曲线、易错、压轴'}
+              />
+            </div>
+          </Field>
+        </div>
+      </div>
+    </Modal>
+  );
+}

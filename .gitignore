@@ -1,0 +1,12 @@
+node_modules/
+.runtime/
+.DS_Store
+*.log
+.pnpm-store/
+dist/
+release/
+android/build/
+android/assets/
+android/keys/
+build/
+sync-server/data/
