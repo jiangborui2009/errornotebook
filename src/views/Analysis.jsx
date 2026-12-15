@@ -14,18 +14,24 @@ import {
 } from '../lib/stats.js';
 import { formatDate, subjectInfo } from '../lib/format.js';
 
-export default function Analysis({ questions, settings, preset, onAI, onOpen, onNavigate, onAdd }) {
+export default function Analysis({ questions, settings, subjects: activeSubjects, preset, onAI, onOpen, onNavigate, onAdd }) {
   const [subject, setSubject] = useState(preset?.subject || 'all');
 
   useEffect(() => {
     if (preset?.subject) setSubject(preset.subject);
   }, [preset?.nonce, preset?.subject]);
 
+  useEffect(() => {
+    if (subject !== 'all' && activeSubjects?.length && !activeSubjects.some((s) => s.id === subject)) {
+      setSubject('all');
+    }
+  }, [activeSubjects, subject]);
+
   const filtered = useMemo(
     () => (subject === 'all' ? questions : questions.filter((q) => q.subject === subject)),
     [questions, subject],
   );
-  const subjects = useMemo(() => subjectStats(questions), [questions]);
+  const subjects = useMemo(() => subjectStats(questions, activeSubjects), [questions, activeSubjects]);
   const allKnowledge = useMemo(() => knowledgeStats(filtered), [filtered]);
   const weak = allKnowledge.slice(0, 6);
   const summary = autoWeakSummary(filtered);
@@ -61,7 +67,7 @@ export default function Analysis({ questions, settings, preset, onAI, onOpen, on
         }
       />
 
-      <SubjectTabs value={subject} onChange={setSubject} counts={Object.fromEntries([['all', questions.length], ...subjects.map((s) => [s.id, s.count])])} />
+      <SubjectTabs value={subject} onChange={setSubject} counts={Object.fromEntries([['all', questions.length], ...subjects.map((s) => [s.id, s.count])])} subjects={activeSubjects} />
 
       <section className="analysis-hero">
         <div className="analysis-hero__main">
@@ -94,7 +100,7 @@ export default function Analysis({ questions, settings, preset, onAI, onOpen, on
         <section className="panel analysis-radar">
           <header className="panel__head">
             <div>
-              <h2>六科掌握雷达</h2>
+              <h2>科目掌握雷达</h2>
               <p>全科视角 · 数值越接近 100 越稳固</p>
             </div>
             <Badge tone="plain">实时</Badge>
@@ -209,7 +215,7 @@ export default function Analysis({ questions, settings, preset, onAI, onOpen, on
         <section className="panel subject-table-panel">
           <header className="panel__head">
             <div>
-              <h2>六科数据明细</h2>
+              <h2>科目数据明细</h2>
               <p>错题量、占比、掌握度与复盘正确率</p>
             </div>
             <span className="panel__head-note">点击行切换单科</span>

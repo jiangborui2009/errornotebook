@@ -31,9 +31,9 @@ function StatCard({ label, value, unit, note, icon, tone = 'default', onClick })
   );
 }
 
-export default function Dashboard({ questions, settings, onAdd, onNavigate, onOpen, onStartReview, onAI }) {
+export default function Dashboard({ questions, settings, subjects: activeSubjects, onAdd, onNavigate, onOpen, onStartReview, onAI }) {
   const stats = overallStats(questions);
-  const subjects = subjectStats(questions);
+  const subjects = subjectStats(questions, activeSubjects);
   const weak = knowledgeStats(questions).slice(0, 3);
   const due = dueQuestions(questions);
   const errors = errorTypeStats(questions);
@@ -125,7 +125,7 @@ export default function Dashboard({ questions, settings, onAdd, onNavigate, onOp
         <section className="panel radar-panel">
           <header className="panel__head">
             <div>
-              <h2>六科掌握雷达</h2>
+              <h2>科目掌握雷达</h2>
               <p>错题权重 + 复盘状态实时计算</p>
             </div>
             <button type="button" className="link-action" onClick={() => onNavigate('analysis')}>

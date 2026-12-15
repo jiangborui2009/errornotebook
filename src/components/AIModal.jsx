@@ -86,7 +86,7 @@ export default function AIModal({ open, action, ai, questions, settings, exams =
     : type === 'analysis'
       ? action?.focusSubject && action.focusSubject !== 'all'
         ? `${subjectInfo(action.focusSubject).name}单科`
-        : '六科全科'
+        : '全科（语数英 + 所选三门）'
       : '全部错题';
 
   return (

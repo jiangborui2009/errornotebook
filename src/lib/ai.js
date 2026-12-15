@@ -381,7 +381,7 @@ export async function explainQuestion(ai, question) {
 
 export async function analyzeWeakness(ai, questions, settings, focusSubject = 'all', exams = [], examPlan = []) {
   const context = buildAIContext(questions, settings, exams, examPlan);
-  const scope = focusSubject === 'all' ? '六科全科' : subjectById(focusSubject).name;
+  const scope = focusSubject === 'all' ? '全科（语数英 + 所选三门）' : subjectById(focusSubject).name;
   const prompt = `下面是这位高三学生的错题本和历次考试成绩数据（JSON）。请做一次${scope}薄弱点诊断。
 数据说明：成绩格式不统一——有的只有总分，有的只有单科/排名/备注，不同考试满分也可能不同，缺失是正常的。成绩里可能同时有原始分和等级分（赋分）、区/校/班/教学班位次、一本/本科分差、班级平均/最高；原始分和等级分不要混，班级平均/最高通常是原始分。缺失就明确写“数据不足”，不要编造，也不要直接横比不同满分的原始分。
 请按以下结构输出：

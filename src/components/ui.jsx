@@ -281,10 +281,10 @@ export function MasteryBadge({ value }) {
   );
 }
 
-export function SubjectTabs({ value, onChange, counts, all = true, includeAll = true }) {
+export function SubjectTabs({ value, onChange, counts, all = true, includeAll = true, subjects }) {
   const options = [
     ...(includeAll ? [{ id: 'all', name: '全部', short: '全', color: '#6B6256' }] : []),
-    ...SUBJECTS,
+    ...(subjects && subjects.length ? subjects : SUBJECTS),
   ];
   return (
     <div className="subject-tabs" role="tablist">

@@ -115,8 +115,8 @@ export function knowledgeStats(questions) {
   return rows.sort((a, b) => b.weak - a.weak);
 }
 
-export function subjectStats(questions) {
-  return SUBJECTS.map((subject) => {
+export function subjectStats(questions, subjects = SUBJECTS) {
+  return subjects.map((subject) => {
     const list = questions.filter((q) => q.subject === subject.id);
     const reviews = list.flatMap((q) => q.reviewRecords || []);
     const good = reviews.filter((r) => r.result === 'good').length;

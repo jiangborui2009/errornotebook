@@ -450,6 +450,7 @@ export const DEFAULT_SETTINGS = {
     name: '同学',
     examDate: '2027-06-07',
     targetScore: '',
+    electives: ['physics', 'chemistry', 'biology'],
   },
   ai: {
     enabled: false,

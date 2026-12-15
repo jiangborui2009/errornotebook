@@ -1,4 +1,4 @@
-import { SUBJECTS } from './taxonomy.js';
+import { SUBJECTS, activeSubjectsFor } from './taxonomy.js';
 
 export const EXAM_TYPES = [
   { id: 'important', name: '大考', color: '#b24a33', soft: '#f6e5df' },
@@ -20,11 +20,24 @@ export const DEFAULT_FULL_MARKS = {
   physics: 100,
   chemistry: 100,
   biology: 100,
+  history: 100,
+  geography: 100,
+  politics: 100,
 };
 
-export const DEFAULT_TOTAL_FULL = Object.values(DEFAULT_FULL_MARKS).reduce((sum, value) => sum + value, 0);
+// 语数英 450 + 三门选科 300
+export const DEFAULT_TOTAL_FULL = 750;
 
 export const EXAM_SUBJECTS = SUBJECTS.map((subject) => ({
   ...subject,
   full: DEFAULT_FULL_MARKS[subject.id] || 100,
 }));
+
+// 按当前选科生成成绩录入科目（语数英 + 所选三门）
+export function examSubjectsFor(input) {
+  return activeSubjectsFor(input).map((subject) => ({
+    ...subject,
+    full: DEFAULT_FULL_MARKS[subject.id] || 100,
+  }));
+}
+

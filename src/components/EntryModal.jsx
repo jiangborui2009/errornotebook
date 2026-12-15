@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from './Icon.jsx';
 import { Badge, Button, Field, IconButton, Modal, Stars } from './ui.jsx';
-import { DIFFICULTY, ERROR_TYPES, KNOWLEDGE, STAR_LABELS, SUBJECTS, classifyQuestion, knowledgeFor } from '../data/taxonomy.js';
+import { DIFFICULTY, ERROR_TYPES, KNOWLEDGE, STAR_LABELS, SUBJECTS, classifyQuestion, knowledgeFor, subjectById } from '../data/taxonomy.js';
 import { compressImage, fileToImage, parseOCRText, recognizeImage } from '../lib/ocr.js';
 import { latexToText } from '../lib/latex.js';
 import { aiVisionModel, isVisionReady, ocrImageWithAI } from '../lib/ai.js';
@@ -36,7 +36,7 @@ function initForm(initial) {
 
 const BLANK_OCR = { status: 'idle', engine: '', progress: 0, confidence: null, text: '', error: '', model: '', converted: false };
 
-export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenSettings }) {
+export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenSettings, subjects }) {
   const [form, setForm] = useState(blankForm);
   const [errors, setErrors] = useState({});
   const [tagInput, setTagInput] = useState('');
@@ -99,12 +99,17 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
   const visionReady = isVisionReady(ai);
   const visionModel = aiVisionModel(ai);
   const knowledgeList = KNOWLEDGE[form.subject] || [];
+  const allowedSubjects = subjects && subjects.length ? subjects : SUBJECTS;
+  const subjectChoices = form.subject && !allowedSubjects.some((s) => s.id === form.subject)
+    ? [...allowedSubjects, subjectById(form.subject)]
+    : allowedSubjects;
   const suggestion = useMemo(
     () => classifyQuestion(`${form.stem}\n${form.wrongReason}`),
     [form.stem, form.wrongReason],
   );
+  const suggestionAllowed = suggestion && allowedSubjects.some((s) => s.id === suggestion.subject);
   const showSuggestion =
-    suggestion &&
+    suggestionAllowed &&
     form.stem.trim().length >= 8 &&
     (suggestion.subject !== form.subject || (suggestion.knowledge && suggestion.knowledge !== form.knowledge));
 
@@ -114,7 +119,7 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
   }
 
   function applySuggestion() {
-    if (!suggestion) return;
+    if (!suggestion || !suggestionAllowed) return;
     const nextKnowledge =
       suggestion.knowledge && KNOWLEDGE[suggestion.subject]?.some((k) => k.id === suggestion.knowledge)
         ? suggestion.knowledge
@@ -253,7 +258,7 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
         : 'OCR 识别完成，已填入空白字段；请核对题干与公式。',
     );
     const auto = classifyQuestion(parsed.stem);
-    if (auto) {
+    if (auto && (!subjects || !subjects.length || subjects.some((s) => s.id === auto.subject))) {
       setForm((prev) => ({
         ...prev,
         subject: auto.subject,
@@ -445,11 +450,11 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
             <span className="step-no">01</span>
             <div>
               <h3>学科与知识点</h3>
-              <p>六科考纲知识点库，支持录入后自动归类</p>
+              <p>所选科目考纲知识点库，支持录入后自动归类</p>
             </div>
           </div>
           <div className="subject-picks">
-            {SUBJECTS.map((s) => (
+            {subjectChoices.map((s) => (
               <button
                 key={s.id}
                 type="button"
@@ -488,7 +493,7 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
               <button type="button" className="classify-hint" onClick={applySuggestion}>
                 <Icon name="sparkles" size={16} />
                 <span>
-                  本地识别为 <strong>{SUBJECTS.find((s) => s.id === suggestion.subject)?.name}</strong>
+                  本地识别为 <strong>{subjectById(suggestion.subject).name}</strong>
                   {suggestion.knowledgeName && <> · {suggestion.knowledgeName}</>}
                 </span>
                 <em>一键应用</em>

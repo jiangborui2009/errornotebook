@@ -1,4 +1,5 @@
 import { createInitialDB, DEFAULT_SETTINGS } from '../data/seed.js';
+import { normalizeElectives } from '../data/taxonomy.js';
 import { countEssayChars } from './essay.js';
 
 export const STORAGE_KEY = 'shiyi_wrongbook_v1';
@@ -69,10 +70,12 @@ function idbClear() {
 }
 
 function mergeSettings(settings = {}) {
+  const profile = { ...DEFAULT_SETTINGS.profile, ...(settings.profile || {}) };
+  profile.electives = normalizeElectives(profile.electives);
   return {
     ...DEFAULT_SETTINGS,
     ...settings,
-    profile: { ...DEFAULT_SETTINGS.profile, ...(settings.profile || {}) },
+    profile,
     ai: {
       ...DEFAULT_SETTINGS.ai,
       ...(settings.ai || {}),

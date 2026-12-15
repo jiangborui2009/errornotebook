@@ -46,8 +46,8 @@ mkdir -p android/build/classes android/build/dex
   -A android/assets \
   --min-sdk-version 29 \
   --target-sdk-version 34 \
-  --version-code 3 \
-  --version-name 1.0.2 \
+  --version-code 4 \
+  --version-name 1.0.3 \
   android/build/res.zip
 
 echo "[4/6] 编译 Java 并生成 dex"
@@ -75,10 +75,10 @@ fi
   --v1-signing-enabled true \
   --v2-signing-enabled true \
   --v3-signing-enabled true \
-  --out "release/拾遗错题本-1.0.2-android.apk" \
+  --out "release/拾遗错题本-1.0.3-android.apk" \
   android/build/app-aligned.apk
 
 echo "[6/6] 校验 APK"
-"$BUILD_TOOLS/apksigner" verify --verbose "release/拾遗错题本-1.0.2-android.apk"
-"$BUILD_TOOLS/aapt2" dump badging "release/拾遗错题本-1.0.2-android.apk" | head -6
-echo "完成：release/拾遗错题本-1.0.2-android.apk"
+"$BUILD_TOOLS/apksigner" verify --verbose "release/拾遗错题本-1.0.3-android.apk"
+"$BUILD_TOOLS/aapt2" dump badging "release/拾遗错题本-1.0.3-android.apk" | head -6
+echo "完成：release/拾遗错题本-1.0.3-android.apk"

@@ -26,6 +26,7 @@ const STYLE_OPTIONS = [
 
 export default function PaperBuilder({
   questions,
+  subjects,
   paperIds,
   paperSettings,
   onTogglePaper,
@@ -136,7 +137,7 @@ export default function PaperBuilder({
             </button>
           </header>
           <div className="picker-filters">
-            <SubjectTabsCompact value={filters.subject} onChange={(v) => setFilters((f) => ({ ...f, subject: v }))} questions={questions} />
+            <SubjectTabsCompact value={filters.subject} onChange={(v) => setFilters((f) => ({ ...f, subject: v }))} questions={questions} subjects={subjects} />
             <div className="picker-filters__row">
               <label className="search-field search-field--sm">
                 <Icon name="search" size={15} />
@@ -330,13 +331,13 @@ export default function PaperBuilder({
   );
 }
 
-function SubjectTabsCompact({ value, onChange, questions }) {
+function SubjectTabsCompact({ value, onChange, questions, subjects }) {
   const counts = useMemo(() => {
     const c = { all: questions.length };
     questions.forEach((q) => { c[q.subject] = (c[q.subject] || 0) + 1; });
     return c;
   }, [questions]);
-  const options = [{ id: 'all', name: '全部', short: '全' }, ...SUBJECTS];
+  const options = [{ id: 'all', name: '全部', short: '全' }, ...(subjects && subjects.length ? subjects : SUBJECTS)];
   return (
     <div className="mini-subject-tabs">
       {options.map((s) => (

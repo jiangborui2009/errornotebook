@@ -1,13 +1,41 @@
-export const SUBJECTS = [
+export const CORE_SUBJECTS = [
   { id: 'chinese', name: '语文', short: '语', color: '#9A4C3B', soft: '#F4E8E2' },
   { id: 'math', name: '数学', short: '数', color: '#2E5E7E', soft: '#E5EEF4' },
   { id: 'english', name: '英语', short: '英', color: '#655687', soft: '#ECE8F4' },
+];
+
+export const ELECTIVE_SUBJECTS = [
   { id: 'physics', name: '物理', short: '物', color: '#286C63', soft: '#E4F0EC' },
   { id: 'chemistry', name: '化学', short: '化', color: '#9A682D', soft: '#F3EBDF' },
   { id: 'biology', name: '生物', short: '生', color: '#567544', soft: '#EAF0E3' },
+  { id: 'history', name: '历史', short: '史', color: '#8A4B3C', soft: '#F4E6E1' },
+  { id: 'geography', name: '地理', short: '地', color: '#2F6B78', soft: '#E3EFF2' },
+  { id: 'politics', name: '政治', short: '政', color: '#7B3F61', soft: '#F2E5EC' },
 ];
 
+export const SUBJECTS = [...CORE_SUBJECTS, ...ELECTIVE_SUBJECTS];
+
 export const SUBJECT_MAP = Object.fromEntries(SUBJECTS.map((s) => [s.id, s]));
+
+export const DEFAULT_ELECTIVES = ['physics', 'chemistry', 'biology'];
+
+const ELECTIVE_ID_SET = new Set(ELECTIVE_SUBJECTS.map((s) => s.id));
+
+// 选科必须是 物化生史地政 中不重复的 3 门；无效数据回退到默认物化生。
+export function normalizeElectives(input) {
+  const raw = Array.isArray(input) ? input : [];
+  const picked = [];
+  raw.forEach((id) => {
+    if (ELECTIVE_ID_SET.has(id) && !picked.includes(id)) picked.push(id);
+  });
+  return picked.length === 3 ? picked : [...DEFAULT_ELECTIVES];
+}
+
+// 当前生效的科目：语数英必考 + 所选 3 门选科。
+export function activeSubjectsFor(input) {
+  const electives = normalizeElectives(Array.isArray(input) ? input : input?.electives);
+  return [...CORE_SUBJECTS, ...electives.map((id) => SUBJECT_MAP[id])];
+}
 
 export const KNOWLEDGE = {
   chinese: [
@@ -66,6 +94,30 @@ export const KNOWLEDGE = {
     { id: 'biology-biotech', name: '生物技术与工程', keywords: ['基因工程', '发酵', '细胞工程', '克隆', 'PCR', '限制酶', '胚胎工程'] },
     { id: 'biology-experiment', name: '实验探究', keywords: ['实验', '自变量', '因变量', '对照', '探究', '观察', '显微'] },
   ],
+  history: [
+    { id: 'history-ancient-politics', name: '古代政治制度', keywords: ['分封制', '宗法制', '郡县制', '三省六部', '内阁', '军机处', '科举', '专制主义', '中央集权'] },
+    { id: 'history-ancient-economy', name: '古代经济与社会', keywords: ['小农经济', '重农抑商', '手工业', '商业', '丝绸之路', '租佃', '明清经济'] },
+    { id: 'history-ancient-culture', name: '古代思想文化', keywords: ['百家争鸣', '儒家', '孔子', '董仲舒', '程朱理学', '陆王心学', '四大发明'] },
+    { id: 'history-modern-china', name: '近代中国的救亡与探索', keywords: ['鸦片战争', '甲午', '辛丑', '辛亥革命', '五四运动', '抗日战争', '太平天国', '洋务运动', '戊戌'] },
+    { id: 'history-modern-ccp', name: '新民主主义革命与新中国', keywords: ['新文化运动', '南昌起义', '遵义会议', '长征', '解放战争', '三大改造', '改革开放', '一国两制'] },
+    { id: 'history-world', name: '世界史', keywords: ['新航路', '文艺复兴', '宗教改革', '启蒙运动', '工业革命', '资产阶级革命', '一战', '二战', '冷战', '苏联', '雅典', '罗马法'] },
+  ],
+  geography: [
+    { id: 'geo-earth', name: '地球运动与地图', keywords: ['地球运动', '自转', '公转', '时区', '昼夜', '晨昏线', '等高线', '经纬网'] },
+    { id: 'geo-weather', name: '大气与气候', keywords: ['大气环流', '气压带', '风带', '季风', '气候', '天气系统', '冷锋', '暖锋', '气旋', '反气旋'] },
+    { id: 'geo-water', name: '水循环与洋流', keywords: ['水循环', '洋流', '河流', '水文', '水系', '地下水', '湖泊', '径流'] },
+    { id: 'geo-land', name: '地貌与植被土壤', keywords: ['地貌', '内力作用', '外力作用', '流水侵蚀', '风力', '喀斯特', '冰川', '植被', '土壤', '自然带'] },
+    { id: 'geo-human', name: '人口城镇与产业', keywords: ['人口', '城市化', '城镇', '农业区位', '工业区位', '服务业', '交通', '产业转移', '人口迁移'] },
+    { id: 'geo-region', name: '区域发展与地理实践', keywords: ['区域', '区域差异', '可持续发展', '生态', '资源', '环境问题', '区域联系', '地理实践', '遥感'] },
+  ],
+  politics: [
+    { id: 'pol-economy', name: '经济与社会', keywords: ['公有制', '基本经济制度', '社会主义市场经济', '企业', '消费', '分配', '社会保障', '高质量发展', '资源配置'] },
+    { id: 'pol-politics', name: '政治与法治', keywords: ['中国共产党', '人民民主', '人民代表大会', '人大', '政府', '政协', '民族区域自治', '基层群众自治', '依法治国', '法治'] },
+    { id: 'pol-culture', name: '文化与哲学', keywords: ['文化自信', '传统文化', '文化创新', '唯物论', '认识论', '唯物辩证法', '矛盾', '价值判断', '哲学'] },
+    { id: 'pol-law', name: '法律与生活', keywords: ['民事权利', '合同', '婚姻', '继承', '侵权', '劳动者', '消费者', '诉讼', '仲裁'] },
+    { id: 'pol-international', name: '当代国际政治与经济', keywords: ['国际组织', '联合国', '多极化', '经济全球化', '外交', '一带一路', '国家利益', '国际关系'] },
+    { id: 'pol-logic', name: '逻辑与思维', keywords: ['概念', '判断', '推理', '逻辑', '演绎', '归纳', '类比', '辩证思维', '创新思维'] },
+  ],
 };
 
 export const ERROR_TYPES = [
@@ -118,6 +170,9 @@ const SUBJECT_HINTS = {
   physics: ['速度', '加速度', '力', '电场', '磁场', '动能', '动量', '电路', '电阻', '磁场', '小球', '斜面', 'mg', 'v0'],
   chemistry: ['化学', '溶液', '反应', '氧化', '还原', 'mol', '离子', '有机', '元素', 'pH', '沉淀', '电极'],
   biology: ['细胞', '基因', '遗传', '生态', '种群', '激素', '光合作用', '蛋白质', '酶', '免疫', '染色体'],
+  history: ['历史', '朝代', '古代', '近代', '战争', '革命', '政治制度', '改革开放', '条约', '思想'],
+  geography: ['地理', '气候', '地形', '洋流', '等高线', '经纬', '大气', '河流', '地貌', '人口迁移'],
+  politics: ['政治', '哲学', '矛盾', '法治', '文化', '经济制度', '政府', '价值观', '国际关系', '人民代表大会'],
 };
 
 const ERROR_HINTS = [

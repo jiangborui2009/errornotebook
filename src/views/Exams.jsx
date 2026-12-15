@@ -5,8 +5,8 @@ import { SUBJECTS } from '../data/taxonomy.js';
 import {
   DEFAULT_FULL_MARKS,
   DEFAULT_TOTAL_FULL,
-  EXAM_SUBJECTS,
   EXAM_TYPES,
+  examSubjectsFor,
   examType,
 } from '../data/exams.js';
 import { daysToExam, formatDate, uid } from '../lib/format.js';
@@ -114,17 +114,22 @@ function emptySubject(full) {
   };
 }
 
-function makeEmptyExam() {
-  const subjects = {};
-  EXAM_SUBJECTS.forEach((subject) => {
-    subjects[subject.id] = emptySubject(subject.full);
+function examTotalFull(subjects = []) {
+  const sum = subjects.reduce((total, subject) => total + (Number(subject.full) || 0), 0);
+  return sum || DEFAULT_TOTAL_FULL;
+}
+
+function makeEmptyExam(subjects = []) {
+  const cells = {};
+  subjects.forEach((subject) => {
+    cells[subject.id] = emptySubject(subject.full);
   });
   return {
     name: '',
     date: todayStr(),
     type: 'important',
     totalScore: '',
-    totalFull: String(DEFAULT_TOTAL_FULL),
+    totalFull: String(examTotalFull(subjects)),
     district: '',
     school: '',
     class: '',
@@ -133,19 +138,19 @@ function makeEmptyExam() {
     undergradLineDiff: '',
     legacyRank: '',
     notes: '',
-    subjects,
+    subjects: cells,
   };
 }
 
-function examToForm(exam) {
-  const base = makeEmptyExam();
+function examToForm(exam, subjects = []) {
+  const base = makeEmptyExam(subjects);
   if (!exam) return base;
   const ranks = rankOf(exam);
-  const subjects = {};
-  EXAM_SUBJECTS.forEach((subject) => {
+  const cells = {};
+  subjects.forEach((subject) => {
     const cell = exam.subjects?.[subject.id] || {};
     const cellRanks = rankOf(cell);
-    subjects[subject.id] = {
+    cells[subject.id] = {
       score: valueText(cell.score),
       full: valueText(cell.full == null || cell.full === '' ? subject.full : cell.full),
       gradedScore: valueText(cell.gradedScore),
@@ -166,7 +171,7 @@ function examToForm(exam) {
     date: exam.date || todayStr(),
     type: exam.type || 'mock',
     totalScore: valueText(exam.totalScore),
-    totalFull: valueText(exam.totalFull == null || exam.totalFull === '' ? DEFAULT_TOTAL_FULL : exam.totalFull),
+    totalFull: valueText(exam.totalFull == null || exam.totalFull === '' ? examTotalFull(subjects) : exam.totalFull),
     district: valueText(ranks.district),
     school: valueText(ranks.school),
     class: valueText(ranks.class),
@@ -175,7 +180,7 @@ function examToForm(exam) {
     undergradLineDiff: valueText(exam.undergradLineDiff),
     legacyRank: exam.rank || '',
     notes: exam.notes || '',
-    subjects,
+    subjects: cells,
   };
 }
 
@@ -188,12 +193,17 @@ function subjectHasData(cell) {
   ].some((key) => cell[key] !== '' && cell[key] != null);
 }
 
-function formToExam(form, initial) {
-  const subjects = {};
-  EXAM_SUBJECTS.forEach((subject) => {
+function formToExam(form, initial, subjects = []) {
+  const cells = {};
+  const activeIds = new Set(subjects.map((subject) => subject.id));
+  // 保留当前选科之外的历史科目成绩，切换选科后再编辑旧考试不会丢数据
+  Object.entries(initial?.subjects || {}).forEach(([id, cell]) => {
+    if (!activeIds.has(id)) cells[id] = cell;
+  });
+  subjects.forEach((subject) => {
     const cell = form.subjects[subject.id];
     if (!subjectHasData(cell)) return;
-    subjects[subject.id] = {
+    cells[subject.id] = {
       score: numOrNull(cell.score),
       gradedScore: numOrNull(cell.gradedScore),
       full: cell.full === '' ? subject.full : Number(cell.full),
@@ -228,14 +238,14 @@ function formToExam(form, initial) {
     undergradLineDiff: numOrNull(form.undergradLineDiff),
     rank: initial?.rank || form.legacyRank || '',
     notes: form.notes.trim(),
-    subjects,
+    subjects: cells,
     createdAt: initial?.createdAt || new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
 }
 
-function subjectRows(exam) {
-  return SUBJECTS.map((subject) => {
+function subjectRows(exam, subjects = SUBJECTS) {
+  return subjects.map((subject) => {
     const cell = exam.subjects?.[subject.id];
     if (!cell) return null;
     const raw = numOrNull(cell.score);
@@ -275,8 +285,8 @@ function subjectRows(exam) {
   }).filter(Boolean);
 }
 
-function examSummary(exam) {
-  const subjects = subjectRows(exam);
+function examSummary(exam, subjects = SUBJECTS) {
+  const rows = subjectRows(exam, subjects);
   const ranks = rankOf(exam);
   if (exam.totalScore != null && exam.totalScore !== '') {
     const score = Number(exam.totalScore);
@@ -289,12 +299,12 @@ function examSummary(exam) {
       ranks,
       firstLineDiff: numOrNull(exam.firstLineDiff),
       undergradLineDiff: numOrNull(exam.undergradLineDiff),
-      subjects,
+      subjects: rows,
     };
   }
-  if (subjects.length) {
-    const score = subjects.reduce((sum, item) => sum + (item.effective || 0), 0);
-    const full = subjects.reduce((sum, item) => sum + (item.full || 0), 0) || null;
+  if (rows.length) {
+    const score = rows.reduce((sum, item) => sum + (item.effective || 0), 0);
+    const full = rows.reduce((sum, item) => sum + (item.full || 0), 0) || null;
     return {
       score,
       full,
@@ -303,7 +313,7 @@ function examSummary(exam) {
       ranks,
       firstLineDiff: numOrNull(exam.firstLineDiff),
       undergradLineDiff: numOrNull(exam.undergradLineDiff),
-      subjects,
+      subjects: rows,
     };
   }
   return {
@@ -440,8 +450,8 @@ function normalizeClassRows(raw) {
   return [];
 }
 
-function ExamModal({ open, initial, ai, onClose, onSave }) {
-  const [form, setForm] = useState(makeEmptyExam);
+function ExamModal({ open, initial, ai, onClose, onSave, subjects = [] }) {
+  const [form, setForm] = useState(() => makeEmptyExam(subjects));
   const [error, setError] = useState('');
   const [image, setImage] = useState('');
   const [aiBusy, setAiBusy] = useState(false);
@@ -452,12 +462,13 @@ function ExamModal({ open, initial, ai, onClose, onSave }) {
 
   useEffect(() => {
     if (!open) return;
-    setForm(initial ? examToForm(initial) : makeEmptyExam());
+    setForm(initial ? examToForm(initial, subjects) : makeEmptyExam(subjects));
     setError('');
     setImage('');
     setAiBusy(false);
     setAiStatus('');
     setExamMode('ai');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initial]);
 
   useEffect(() => {
@@ -498,11 +509,11 @@ function ExamModal({ open, initial, ai, onClose, onSave }) {
 
   function fillDefaults() {
     setForm((prev) => {
-      const subjects = {};
-      EXAM_SUBJECTS.forEach((subject) => {
-        subjects[subject.id] = { ...prev.subjects[subject.id], full: String(subject.full) };
+      const cells = {};
+      subjects.forEach((subject) => {
+        cells[subject.id] = { ...prev.subjects[subject.id], full: String(subject.full) };
       });
-      return { ...prev, totalFull: String(DEFAULT_TOTAL_FULL), subjects };
+      return { ...prev, totalFull: String(examTotalFull(subjects)), subjects: cells };
     });
   }
 
@@ -526,10 +537,14 @@ function ExamModal({ open, initial, ai, onClose, onSave }) {
 
   function applyExtraction(main, extra) {
     setForm((prev) => {
-      const next = { ...prev, subjects: {} };
-      EXAM_SUBJECTS.forEach((subject) => {
-        next.subjects[subject.id] = { ...prev.subjects[subject.id] };
+      const cells = {};
+      Object.keys(prev.subjects || {}).forEach((id) => {
+        cells[id] = { ...prev.subjects[id] };
       });
+      subjects.forEach((subject) => {
+        if (!cells[subject.id]) cells[subject.id] = emptySubject(subject.full);
+      });
+      const next = { ...prev, subjects: cells };
       if (main?.name) next.name = String(main.name);
       if (/^\d{4}-\d{2}-\d{2}$/.test(String(main?.date || ''))) next.date = String(main.date);
       const total = normalizeTotal(main?.total);
@@ -547,6 +562,7 @@ function ExamModal({ open, initial, ai, onClose, onSave }) {
         const id = subjectIdByName(row.name);
         if (!id) return;
         const cell = next.subjects[id];
+        if (!cell) return;
         if (row.score != null) cell.score = valueText(row.score);
         if (row.gradedScore != null) cell.gradedScore = valueText(row.gradedScore);
         if (row.district != null) cell.district = valueText(row.district);
@@ -560,13 +576,15 @@ function ExamModal({ open, initial, ai, onClose, onSave }) {
       if (graded && typeof graded === 'object') {
         Object.keys(graded).forEach((name) => {
           const id = subjectIdByName(name);
-          if (id && graded[name] != null) next.subjects[id].gradedScore = valueText(graded[name]);
+          const cell = id ? next.subjects[id] : null;
+          if (cell && graded[name] != null) cell.gradedScore = valueText(graded[name]);
         });
       }
       normalizeClassRows(extra?.subjects).forEach((row) => {
         const id = subjectIdByName(row.name);
         if (!id) return;
         const cell = next.subjects[id];
+        if (!cell) return;
         if (row.average != null) cell.classAverage = valueText(row.average);
         if (row.highest != null) cell.classHighest = valueText(row.highest);
         if (row.teachingAverage != null) cell.teachingAverage = valueText(row.teachingAverage);
@@ -608,12 +626,12 @@ function ExamModal({ open, initial, ai, onClose, onSave }) {
     const hasAny =
       form.totalScore !== '' ||
       form.notes.trim() ||
-      EXAM_SUBJECTS.some((subject) => subjectHasData(form.subjects[subject.id]));
+      subjects.some((subject) => subjectHasData(form.subjects[subject.id]));
     if (!hasAny) {
       setError('至少填一项：总分、单科成绩、位次或备注');
       return;
     }
-    onSave(formToExam(form, initial));
+    onSave(formToExam(form, initial, subjects));
   }
 
   const totalScore = numOrNull(form.totalScore);
@@ -742,7 +760,7 @@ function ExamModal({ open, initial, ai, onClose, onSave }) {
               </tr>
             </thead>
             <tbody>
-              {EXAM_SUBJECTS.map((subject) => {
+              {subjects.map((subject) => {
                 const cell = form.subjects[subject.id];
                 return (
                   <tr key={subject.id}>
@@ -778,7 +796,7 @@ function ExamModal({ open, initial, ai, onClose, onSave }) {
                 </tr>
               </thead>
               <tbody>
-                {EXAM_SUBJECTS.map((subject) => {
+                {subjects.map((subject) => {
                   const cell = form.subjects[subject.id];
                   return (
                     <tr key={subject.id}>
@@ -901,6 +919,10 @@ export default function Exams({ exams = [], examPlan = [], settings, ai, onSaveE
   const [planOpen, setPlanOpen] = useState(false);
   const [editingPlan, setEditingPlan] = useState(null);
   const [typeFilter, setTypeFilter] = useState('all');
+  const examSubjects = useMemo(
+    () => examSubjectsFor(settings?.profile?.electives),
+    [settings?.profile?.electives],
+  );
 
   const sortedExams = useMemo(
     () => [...exams].sort((a, b) => String(b.date || b.createdAt || '').localeCompare(String(a.date || a.createdAt || ''))),
@@ -915,7 +937,7 @@ export default function Exams({ exams = [], examPlan = [], settings, ai, onSaveE
   const orderedPlans = [...upcomingPlans, ...pastPlans];
   const nextPlan = upcomingPlans.find((plan) => plan.date) || null;
   const latest = sortedExams[0] || null;
-  const latestSummary = latest ? examSummary(latest) : null;
+  const latestSummary = latest ? examSummary(latest, examSubjects) : null;
   const gaokaoDays = daysToExam(settings?.profile?.examDate);
   const importantCount = exams.filter((exam) => exam.type === 'important').length;
   const filteredExams = typeFilter === 'all' ? sortedExams : sortedExams.filter((exam) => exam.type === typeFilter);
@@ -1063,7 +1085,7 @@ export default function Exams({ exams = [], examPlan = [], settings, ai, onSaveE
           <div className="exam-list">
             {filteredExams.length ? filteredExams.map((exam) => {
               const type = examType(exam.type);
-              const summary = examSummary(exam);
+              const summary = examSummary(exam, examSubjects);
               const ranks = rankSummary(summary.ranks);
               const hasDiffs = summary.firstLineDiff != null || summary.undergradLineDiff != null;
               return (
@@ -1174,7 +1196,7 @@ export default function Exams({ exams = [], examPlan = [], settings, ai, onSaveE
         </section>
       </div>
 
-      <ExamModal open={examOpen} initial={editingExam} ai={ai} onClose={closeExam} onSave={handleSaveExam} />
+      <ExamModal open={examOpen} initial={editingExam} ai={ai} onClose={closeExam} onSave={handleSaveExam} subjects={examSubjects} />
       <PlanModal open={planOpen} initial={editingPlan} onClose={closePlan} onSave={handleSavePlan} />
     </div>
   );

@@ -14,6 +14,7 @@ import Settings from './views/Settings.jsx';
 import EntryModal from './components/EntryModal.jsx';
 import QuestionDrawer from './components/QuestionDrawer.jsx';
 import AIModal from './components/AIModal.jsx';
+import Onboarding from './components/Onboarding.jsx';
 import PaperDocument from './components/PaperDocument.jsx';
 import {
   createEmptyDB,
@@ -27,6 +28,7 @@ import { dueQuestions, nextReviewDate, subjectStats } from './lib/stats.js';
 import { daysToExam, formatDate, uid } from './lib/format.js';
 import { aiStatus, isAIReady } from './lib/ai.js';
 import { mergeSnapshots, syncNow } from './lib/sync.js';
+import { activeSubjectsFor, normalizeElectives } from './data/taxonomy.js';
 
 const NAV = [
   { id: 'dashboard', label: '总览', short: '总览', icon: 'home' },
@@ -73,6 +75,7 @@ export default function App() {
   const selectedPaperQuestions = paperIds.map((id) => questions.find((q) => q.id === id)).filter(Boolean);
   const due = useMemo(() => dueQuestions(questions), [questions]);
   const stats = useMemo(() => subjectStats(questions), [questions]);
+  const activeSubjects = useMemo(() => activeSubjectsFor(settings.profile?.electives), [settings.profile?.electives]);
   const aiReady = isAIReady(settings.ai);
   const examDays = daysToExam(settings.profile.examDate);
   const todayKey = formatDate(new Date(), 'YYYY-MM-DD');
@@ -89,7 +92,11 @@ export default function App() {
     loadDB()
       .then((next) => {
         if (cancelled) return;
-        setDb(next);
+        // 老用户已有错题时不再弹出首次引导，选科可在设置里调整
+        const loaded = next.questions?.length && next.settings?.onboarding
+          ? { ...next, settings: { ...next.settings, onboarding: false } }
+          : next;
+        setDb(loaded);
         setReady(true);
         if (navigator.storage && navigator.storage.persist) {
           navigator.storage.persist().catch(() => {});
@@ -457,6 +464,7 @@ export default function App() {
       const imported = validateImport(raw);
       imported.settings = {
         ...imported.settings,
+        onboarding: false,
         ai: {
           ...imported.settings.ai,
           apiKey: settings.ai.apiKey,
@@ -474,13 +482,30 @@ export default function App() {
   }
 
   function clearAll() {
-    setDb({ ...createEmptyDB(), settings: db.settings });
+    setDb({ ...createEmptyDB(), settings: { ...db.settings, onboarding: false } });
     showToast('错题本已清空，设置已保留');
   }
 
   async function saveSettings(next) {
-    setDb((prev) => ({ ...prev, settings: next }));
+    const electives = normalizeElectives(next.profile?.electives);
+    setDb((prev) => ({
+      ...prev,
+      settings: { ...next, profile: { ...next.profile, electives } },
+    }));
     return { ok: true };
+  }
+
+  function completeOnboarding({ electives, ai }) {
+    setDb((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        onboarding: false,
+        profile: { ...prev.settings.profile, electives: normalizeElectives(electives) },
+        ai: ai ? { ...prev.settings.ai, ...ai } : prev.settings.ai,
+      },
+    }));
+    showToast(ai?.apiKey ? '选科与 AI 配置完成，可以开始录题了' : '选科完成，之后可在设置里配置 AI Key');
   }
 
   const autoSyncStarted = useRef(false);
@@ -650,6 +675,7 @@ export default function App() {
           <Dashboard
             questions={questions}
             settings={settings}
+            subjects={activeSubjects}
             onAdd={() => openEntry()}
             onNavigate={navigate}
             onOpen={(q) => setDetailId(q.id)}
@@ -660,6 +686,7 @@ export default function App() {
         {activeRoute === 'bank' && (
           <QuestionBank
             questions={questions}
+            subjects={activeSubjects}
             paperIds={paperIds}
             preset={bankPreset}
             onAdd={() => openEntry()}
@@ -673,6 +700,7 @@ export default function App() {
         {activeRoute === 'paper' && (
           <PaperBuilder
             questions={questions}
+            subjects={activeSubjects}
             paperIds={paperIds}
             paperSettings={settings.paper}
             onTogglePaper={togglePaper}
@@ -686,6 +714,7 @@ export default function App() {
         {activeRoute === 'analysis' && (
           <Analysis
             questions={questions}
+            subjects={activeSubjects}
             settings={settings}
             preset={analysisPreset}
             onAI={openAI}
@@ -772,6 +801,7 @@ export default function App() {
       <EntryModal
         open={entryOpen}
         initial={editing}
+        subjects={activeSubjects}
         onClose={closeEntry}
         onSave={handleSaveQuestion}
         ai={settings.ai}
@@ -808,6 +838,12 @@ export default function App() {
         onClose={() => setAiAction(null)}
         onNeedConfig={configureAI}
         onSaveResult={saveAIResult}
+      />
+
+      <Onboarding
+        open={ready && !loadError && settings.onboarding && questions.length === 0}
+        settings={settings}
+        onSubmit={completeOnboarding}
       />
 
       <Toast toast={toast} onClose={() => setToast(null)} />

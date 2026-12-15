@@ -10,7 +10,8 @@ import {
   subjectStats,
   weeklyTrend,
 } from '../src/lib/stats.js';
-import { classifyQuestion } from '../src/data/taxonomy.js';
+import { classifyQuestion, activeSubjectsFor, normalizeElectives, DEFAULT_ELECTIVES, SUBJECTS } from '../src/data/taxonomy.js';
+import { examSubjectsFor } from '../src/data/exams.js';
 import { aiVisionConfig, isVisionReady, maxTokensFor } from '../src/lib/ai.js';
 import { latexToText } from '../src/lib/latex.js';
 import { mergeSnapshots } from '../src/lib/sync.js';
@@ -82,8 +83,17 @@ assert.ok(Array.isArray(db.essays) && db.essays.length === 0, '初始数据库�
 assert.equal(db.questions.length, 0, '初始数据库不再预置示例错题');
 const questions = DEMO_QUESTIONS;
 assert.equal(questions.length, 24, '测试用示例错题数量应为 24');
-assert.equal(subjectStats(questions).filter((s) => s.count > 0).length, 6, '六科均应有示例数据');
-assert.ok(subjectStats(questions).every((s) => s.score > 0 && s.score < 100), '掌握度应落在有效区间');
+assert.equal(SUBJECTS.length, 9, '科目库应包含语数英 + 物化生史地政九科');
+assert.deepEqual(activeSubjectsFor(['history', 'geography', 'politics']).map((s) => s.id), ['chinese', 'math', 'english', 'history', 'geography', 'politics'], '生效科目应为语数英 + 所选三门');
+assert.deepEqual(normalizeElectives(['history', 'history']), DEFAULT_ELECTIVES, '不足或重复的选科应回退到默认物化生');
+assert.deepEqual(normalizeElectives(['physics', 'chemistry', 'biology', 'history']), DEFAULT_ELECTIVES, '超过三门的选科应回退到默认物化生');
+const examSubjects = examSubjectsFor(['history', 'geography', 'politics']);
+assert.equal(examSubjects.length, 6, '成绩录入科目应为六科');
+assert.equal(examSubjects.reduce((sum, s) => sum + s.full, 0), 750, '语数英 450 + 三门选科 300 = 750');
+assert.equal(classifyQuestion('鸦片战争后中国近代化探索的历程').subject, 'history', '本地归类应识别历史题');
+const defaultSix = subjectStats(questions, activeSubjectsFor(DEFAULT_ELECTIVES));
+assert.equal(defaultSix.filter((s) => s.count > 0).length, 6, '六科均应有示例数据');
+assert.ok(defaultSix.every((s) => s.score > 0 && s.score < 100), '掌握度应落在有效区间');
 
 const weak = knowledgeStats(questions);
 assert.equal(weak[0].weak, Math.max(...weak.map((w) => w.weak)), '薄弱知识排序应从最弱开始');

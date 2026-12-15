@@ -4,6 +4,7 @@ import { Badge, Button, Field, Modal, PageHeader, Switch } from '../components/u
 import { AI_CAPABILITIES, AI_PROVIDERS, aiStatus, aiVisionConfig, isAIReady, isVisionReady, ocrImageWithAI, testAIConnection } from '../lib/ai.js';
 import { formatDate } from '../lib/format.js';
 import { syncHealth } from '../lib/sync.js';
+import { CORE_SUBJECTS, DEFAULT_ELECTIVES, ELECTIVE_SUBJECTS } from '../data/taxonomy.js';
 
 export default function Settings({
   questions,
@@ -193,6 +194,11 @@ export default function Settings({
   }
 
   async function save() {
+    const electives = draft.profile?.electives || [];
+    if (electives.length !== 3) {
+      onToast?.({ type: 'error', message: '请先在「备考信息」里选满 3 门选考科目' });
+      return;
+    }
     const result = await onSaveSettings(draft);
     if (result?.ok !== false) {
       setDirty(false);
@@ -213,6 +219,19 @@ export default function Settings({
 
   const status = aiStatus(draft.ai);
   const ready = isAIReady(draft.ai);
+  const draftElectives = Array.isArray(draft.profile?.electives) ? draft.profile.electives : DEFAULT_ELECTIVES;
+
+  function toggleElective(id) {
+    if (draftElectives.includes(id)) {
+      patch('profile', 'electives', draftElectives.filter((x) => x !== id));
+      return;
+    }
+    if (draftElectives.length >= 3) {
+      onToast?.({ type: 'info', message: '选科六选三已选满，先取消一门再换' });
+      return;
+    }
+    patch('profile', 'electives', [...draftElectives, id]);
+  }
   const visionReady = isVisionReady(draft.ai);
   const visionConfig = aiVisionConfig(draft.ai);
   const storageSizeText = storageBytes >= 1024 * 1024
@@ -475,6 +494,51 @@ export default function Settings({
                   placeholder="如：620"
                 />
               </Field>
+            </div>
+            <div className="settings-electives">
+              <div className="settings-electives__head">
+                <strong>选科组合（六选三）</strong>
+                <em className={draftElectives.length === 3 ? '' : 'is-warn'}>已选 {draftElectives.length}/3</em>
+              </div>
+              <div className="settings-electives__core">
+                <span>必考科目</span>
+                {CORE_SUBJECTS.map((s) => (
+                  <span
+                    key={s.id}
+                    className="onboarding-core-chip"
+                    style={{ '--subject': s.color, '--subject-soft': s.soft }}
+                  >
+                    <b>{s.short}</b>{s.name}
+                  </span>
+                ))}
+              </div>
+              <div className="onboarding-elective-grid">
+                {ELECTIVE_SUBJECTS.map((s) => {
+                  const active = draftElectives.includes(s.id);
+                  const locked = !active && draftElectives.length >= 3;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      className={`onboarding-elective ${active ? 'is-active' : ''} ${locked ? 'is-locked' : ''}`}
+                      style={{ '--subject': s.color, '--subject-soft': s.soft }}
+                      aria-pressed={active}
+                      onClick={() => toggleElective(s.id)}
+                    >
+                      <span className="onboarding-elective__char">{s.short}</span>
+                      <span className="onboarding-elective__name">{s.name}</span>
+                      <span className="onboarding-elective__mark">
+                        {active ? <Icon name="check" size={13} strokeWidth={2.5} /> : null}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className={`settings-electives__hint ${draftElectives.length === 3 ? '' : 'is-warn'}`}>
+                {draftElectives.length === 3
+                  ? '语数英 + 所选三门会计入录入、筛选、成绩档案和薄弱分析，修改后记得保存设置。'
+                  : '请选满 3 门选考科目，否则无法保存。'}
+              </p>
             </div>
           </section>
 

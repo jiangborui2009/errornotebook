@@ -22,6 +22,7 @@ const DEFAULT_FILTERS = {
 
 export default function QuestionBank({
   questions,
+  subjects,
   paperIds,
   preset,
   onAdd,
@@ -116,7 +117,7 @@ export default function QuestionBank({
       />
 
       <div className="bank-toolbar">
-        <SubjectTabs value={filters.subject} onChange={(v) => setFilter('subject', v)} counts={counts} />
+        <SubjectTabs value={filters.subject} onChange={(v) => setFilter('subject', v)} counts={counts} subjects={subjects} />
         <div className="bank-tools">
           <label className="search-field">
             <Icon name="search" size={17} />

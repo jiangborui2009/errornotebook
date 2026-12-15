@@ -1,8 +1,8 @@
 # 拾遗 · 高三全科错题本
 
-面向高三语数英物化生六科的纯应试错题本。当前交付 **Web / PWA / macOS（Intel）/ Android** 四个版本，移动端优先。
+面向高三语数英 + 物化生史地政六选三的纯应试错题本。当前交付 **Web / PWA / macOS（Intel）/ Windows（x64）/ Android** 版本，移动端优先。
 
-本次更新重点：**学习签到系统（录题即签到、连续天数、周目标、里程碑）** + **作文本（题目识图、正文 OCR、自动字数、AI 自动优化、独立 HTML 导出）** + **所有录入区 AI 识图 / 手动输入双模式** + **IndexedDB 本机存储** + **历次考试成绩分析** + **跨端同步** + **双端打包**。当前版本 **1.0.2**。可以主模型用 DeepSeek 做分析，识图单独用智谱 GLM-4V-Flash。macOS 与 Android 版内置本地 AI 代理，避开浏览器直连模型接口的 CORS 问题。
+本次更新重点：**首次使用引导（六选三选科 + API Key 配置教学）** + **历史/地理/政治科目与动态选科** + **学习签到系统（录题即签到、连续天数、周目标、里程碑）** + **作文本（题目识图、正文 OCR、自动字数、AI 自动优化、独立 HTML 导出）** + **所有录入区 AI 识图 / 手动输入双模式** + **IndexedDB 本机存储** + **历次考试成绩分析** + **跨端同步** + **macOS / Windows / Android 打包**。当前版本 **1.0.3**。可以主模型用 DeepSeek 做分析，识图单独用智谱 GLM-4V-Flash。macOS、Windows 与 Android 版内置本地 AI 代理，避开浏览器直连模型接口的 CORS 问题。
 
 > 完整功能说明与版本变更：[docs/功能说明-1.0.2.md](docs/功能说明-1.0.2.md)
 
@@ -10,15 +10,16 @@
 
 ## 已打包产物
 
-安装包见 [GitHub Releases v1.0.2](https://github.com/jiangborui2009/errornotebook/releases/tag/v1.0.2)。
+安装包见 [GitHub Releases v1.0.3](https://github.com/jiangborui2009/errornotebook/releases/tag/v1.0.3)。
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| macOS（Intel） | [拾遗错题本-1.0.2-macOS-x64.dmg](https://github.com/jiangborui2009/errornotebook/releases/download/v1.0.2/%E6%8B%BE%E9%81%97%E9%94%99%E9%A2%98%E6%9C%AC-1.0.2-macOS-x64.dmg)（[.zip 免安装版](https://github.com/jiangborui2009/errornotebook/releases/download/v1.0.2/%E6%8B%BE%E9%81%97%E9%94%99%E9%A2%98%E6%9C%AC-1.0.2-macOS-x64.zip)） | 拖入 Applications 即可 |
-| Android 10+ | [拾遗错题本-1.0.2-android.apk](https://github.com/jiangborui2009/errornotebook/releases/download/v1.0.2/%E6%8B%BE%E9%81%97%E9%94%99%E9%A2%98%E6%9C%AC-1.0.2-android.apk) | 传到手机，允许安装未知应用后直接安装 |
+| macOS（Intel） | [拾遗错题本-1.0.3-macOS-x64.dmg](https://github.com/jiangborui2009/errornotebook/releases/download/v1.0.3/%E6%8B%BE%E9%81%97%E9%94%99%E9%A2%98%E6%9C%AC-1.0.3-macOS-x64.dmg)（[.zip 免安装版](https://github.com/jiangborui2009/errornotebook/releases/download/v1.0.3/%E6%8B%BE%E9%81%97%E9%94%99%E9%A2%98%E6%9C%AC-1.0.3-macOS-x64.zip)） | 拖入 Applications 即可 |
+| Windows（x64） | [拾遗错题本-1.0.3-Windows-x64.zip](https://github.com/jiangborui2009/errornotebook/releases/download/v1.0.3/%E6%8B%BE%E9%81%97%E9%94%99%E9%A2%98%E6%9C%AC-1.0.3-Windows-x64.zip) | 解压后双击 `拾遗错题本-1.0.3.exe`，免安装 |
+| Android 10+ | [拾遗错题本-1.0.3-android.apk](https://github.com/jiangborui2009/errornotebook/releases/download/v1.0.3/%E6%8B%BE%E9%81%97%E9%94%99%E9%A2%98%E6%9C%AC-1.0.3-android.apk) | 传到手机，允许安装未知应用后直接安装 |
 
 > 各平台的数据相互独立。换端时在「设置 → 导出备份」导出 JSON，再在新端导入即可。API Key 不写入备份。
-> 如果已经装过旧版：macOS 先完全退出旧版 App 再覆盖安装；Android 用同一签名的新 APK 直接覆盖安装即可，数据会保留。
+> 如果已经装过旧版：macOS 先完全退出旧版 App 再覆盖安装；Windows 覆盖解压到旧版目录即可；Android 用同一签名的新 APK 直接覆盖安装即可，数据会保留。
 
 ## 立即运行
 
@@ -27,7 +28,7 @@
 # 打开 http://127.0.0.1:4173
 ```
 
-首次启动是**空错题本**，从录入第一道题开始。测试用的示例数据只存在于 `scripts/` 的冒烟测试中，不再预置到应用里。
+首次启动是**空错题本**，会先显示首次使用引导：选择语数英 + 物化生史地政六选三的选科组合，并按步骤配置 AI Key（可跳过）；之后可在「设置 → 备考信息」里随时修改选科。从录入第一道题开始。
 
 其他方式：
 
@@ -51,13 +52,13 @@ pnpm test      # 数据/OCR/筛选/统计冒烟测试
 - OCR 结果填入空白字段，可二次编辑；支持重新识别、覆盖、查看 OCR 原文。
 - 题干、答案/解析都有 **「AI 识图 / 手动输入」** 两种模式：AI 识图只填空白字段，手动模式直接填写，随时可切换或混合使用。
 - 手动录入完整兜底：题干、正确答案、我的错误答案、解析、个人错因、来源。
-- 六科考纲知识点库；本地关键词归类器会在题干变化时给出「学科 · 知识点 · 错因」建议，可一键应用。
+- 九科考纲知识点库（语数英 + 物化生史地政）；本地关键词归类器会在题干变化时给出「学科 · 知识点 · 错因」建议，可一键应用。
 - 标签体系：学科、知识点、难度 1–5、错因六类、1–5 星、自定义标签。
 - 保存并继续，适合考后连续录题。
 
 ### 2. 薄弱点分析
 
-- 六科掌握度雷达图，实时根据错题难度、星级、错因与复盘状态计算。
+- 所选科目掌握度雷达图（语数英 + 三门选科），实时根据错题难度、星级、错因与复盘状态计算。
 - 全科 / 单科筛选；自动高亮最弱 TOP 3 知识模块。
 - 各科错题数、错题占比、掌握度、待复盘数、复盘正确率。
 - 高频错因结构（环形图）与针对性建议。
@@ -177,7 +178,7 @@ pnpm test      # 数据/OCR/筛选/统计冒烟测试
 │   ├── styles.css              # 视觉系统、响应式、打印样式
 │   ├── components              # 图表、抽屉、弹窗、录题、打印文档
 │   ├── data
-│   │   ├── taxonomy.js         # 六科知识点、错因、难度、离线归类器
+│   │   ├── taxonomy.js         # 九科知识点、选科逻辑、错因、难度、离线归类器
 │   │   ├── exams.js            # 考试类型、默认满分、成绩学科
 │   │   └── seed.js             # 默认设置与测试用示例数据（不预置到初始库）
 │   ├── lib
@@ -216,7 +217,7 @@ pnpm test      # 数据/OCR/筛选/统计冒烟测试
 
 ### macOS（Intel）
 
-产物：`release/拾遗错题本-1.0.2-macOS-x64.dmg`、`.zip`。
+产物：`release/拾遗错题本-1.0.3-macOS-x64.dmg`、`.zip`。
 
 ```bash
 ./scripts/build-macos.sh
@@ -224,9 +225,19 @@ pnpm test      # 数据/OCR/筛选/统计冒烟测试
 
 脚本会重新构建 Web 产物、生成图标、用 Electron 打包 `.app`、ad-hoc 签名，并输出 DMG / ZIP。前置：Node 20+（项目内 `.runtime/node` 已替换为 x64）、已执行 `pnpm install`。
 
+### Windows（x64）
+
+产物：`release/拾遗错题本-1.0.3-Windows-x64.zip`（解压后双击 `拾遗错题本-1.0.3.exe`，免安装）。
+
+```bash
+./scripts/build-windows.sh
+```
+
+脚本会重新构建 Web 产物、用 `scripts/make-ico.mjs` 生成多尺寸 `.ico`，再用 Electron Packager 打出 Windows x64 免安装目录并压缩为 ZIP。在 macOS 上即可交叉打包，首次运行会从 `ELECTRON_MIRROR`（默认 npmmirror）下载 Windows 版 Electron。
+
 ### Android（10+）
 
-产物：`release/拾遗错题本-1.0.2-android.apk`（versionCode 3，versionName 1.0.2，minSdk 29，targetSdk 34）。
+产物：`release/拾遗错题本-1.0.3-android.apk`（versionCode 4，versionName 1.0.3，minSdk 29，targetSdk 34）。
 
 ```bash
 ANDROID_SDK_ROOT=/path/to/android-sdk JAVA_HOME=/path/to/jdk17 ./scripts/build-android.sh
