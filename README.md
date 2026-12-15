@@ -4,7 +4,7 @@
 
 本次更新重点：**首次使用引导（六选三选科 + API Key 配置教学）** + **历史/地理/政治科目与动态选科** + **学习签到系统（录题即签到、连续天数、周目标、里程碑）** + **作文本（题目识图、正文 OCR、自动字数、AI 自动优化、独立 HTML 导出）** + **所有录入区 AI 识图 / 手动输入双模式** + **IndexedDB 本机存储** + **历次考试成绩分析** + **跨端同步** + **macOS / Windows / Android 打包**。当前版本 **1.0.3**。可以主模型用 DeepSeek 做分析，识图单独用智谱 GLM-4V-Flash。macOS、Windows 与 Android 版内置本地 AI 代理，避开浏览器直连模型接口的 CORS 问题。
 
-> 完整功能说明与版本变更：[docs/功能说明-1.0.2.md](docs/功能说明-1.0.2.md)
+> 完整功能说明（1.0.2 基线）：[docs/功能说明-1.0.2.md](docs/功能说明-1.0.2.md)；1.0.3 新增内容见下方「首次使用引导与选科」和「验证记录」。
 
 ![总览](docs/screenshots/dashboard.png)
 
@@ -20,6 +20,7 @@
 
 > 各平台的数据相互独立。换端时在「设置 → 导出备份」导出 JSON，再在新端导入即可。API Key 不写入备份。
 > 如果已经装过旧版：macOS 先完全退出旧版 App 再覆盖安装；Windows 覆盖解压到旧版目录即可；Android 用同一签名的新 APK 直接覆盖安装即可，数据会保留。
+> Windows 版请解压完整 ZIP 后运行文件夹里的 `拾遗错题本-1.0.3.exe`，不要只单独拷贝 exe（需要同目录的 dll、pak、locales、resources）。
 
 ## 立即运行
 
@@ -40,6 +41,14 @@ pnpm preview   # 预览 dist
 pnpm test      # 数据/OCR/筛选/统计冒烟测试
 ```
 
+## 首次使用引导与选科
+
+首次打开空错题本时会弹出两步引导（已有错题的老用户不会被打断，默认沿用物化生，可在设置里调整）：
+
+1. **选科组合（六选三）**：语文、数学、英语为必考；从物理、化学、生物、历史、地理、政治中选 3 门，支持「暂用默认：物化生」。
+2. **配置 AI Key（可跳过）**：按 DeepSeek / 智谱 GLM / 通义千问 / Moonshot / OpenAI 给出分步说明与获取链接，可粘贴 Key、测试连接、一键完成并启用 AI；Key 仅保存在本机，不写入备份。
+
+选科结果保存在 `settings.profile.electives`，影响所有后续界面：错题录入的学科与知识点、错题筛选与组卷筛选、总览 / 薄弱分析的科目雷达与明细、成绩档案的录入科目与默认总分（语数英 450 + 三门选科 300 = 750）。之后可在「设置 → 备考信息 → 选科组合」修改，选满 3 门才能保存；切换选科不会删除已有数据，编辑旧考试时未选科目的成绩也会保留。
 
 ## 已实现功能
 
@@ -107,11 +116,11 @@ pnpm test      # 数据/OCR/筛选/统计冒烟测试
   - AI 结果可保存回错题/作文。
 - 预留接口：AI 智能组卷、阶段学习报告、外部同类题推荐。
 
-> Web 版由浏览器直连模型接口，部分服务商可能限制 CORS。macOS / Android 打包版内置本地代理，模型请求由原生层转发，不受浏览器 CORS 限制；Key 仍只保存在本机。
+> Web 版由浏览器直连模型接口，部分服务商可能限制 CORS。macOS / Windows / Android 打包版内置本地代理，模型请求由原生层转发，不受浏览器 CORS 限制；Key 仍只保存在本机。
 
 ### 6. 数据
 
-- 默认写入浏览器 **IndexedDB**，自动保存，容量按浏览器配额（远大于 `localStorage` 的约 5MB）；支持通过自建同步服务在 Mac / Android / 网页之间合并错题、成绩档案、考试安排和作文。旧版 `localStorage` 数据会在首次启动时自动迁移到 IndexedDB。
+- 默认写入浏览器 **IndexedDB**，自动保存，容量按浏览器配额（远大于 `localStorage` 的约 5MB）；支持通过自建同步服务在 Mac / Windows / Android / 网页之间合并错题、成绩档案、考试安排和作文。旧版 `localStorage` 数据会在首次启动时自动迁移到 IndexedDB。
 - 图片压缩后存入本机 IndexedDB，单张通常 100–400 KB；不再受 5MB 限制，但浏览器仍会按磁盘配额管理。
 - 备份导出为 JSON（含错题、成绩、考试安排、作文与复盘）；**导出文件不包含 AI Key 和同步密钥**。作文还可以在「作文本」里独立导出 HTML。
 - 支持导入恢复、清空数据。
@@ -176,7 +185,7 @@ pnpm test      # 数据/OCR/筛选/统计冒烟测试
 ├── src
 │   ├── App.jsx                 # 壳、路由、状态与全局动作
 │   ├── styles.css              # 视觉系统、响应式、打印样式
-│   ├── components              # 图表、抽屉、弹窗、录题、打印文档
+│   ├── components              # 图表、抽屉、弹窗、首次引导、录题、打印文档
 │   ├── data
 │   │   ├── taxonomy.js         # 九科知识点、选科逻辑、错因、难度、离线归类器
 │   │   ├── exams.js            # 考试类型、默认满分、成绩学科
@@ -195,17 +204,17 @@ pnpm test      # 数据/OCR/筛选/统计冒烟测试
 │   ├── icons                   # PWA 图标
 │   ├── manifest.webmanifest
 │   └── sw.js
-├── electron                    # macOS 桌面壳、静态服务、AI 代理
+├── electron                    # macOS / Windows 桌面壳、静态服务、AI 代理
 ├── android                     # Android WebView 壳、本地服务、打印/相机/代理
-├── scripts                     # 冒烟测试、macOS / Android 打包脚本
+├── scripts                     # 冒烟测试、make-ico、macOS / Windows / Android 打包脚本
 ├── sync-server                 # 自建跨端同步服务（Python 标准库）
-├── release                     # 已打包的 DMG / ZIP / APK
+├── release                     # 已打包的 DMG / ZIP / APK / Windows ZIP（不进仓库）
 └── docs/screenshots
 ```
 
 ## OCR 与 AI 识图
 
-- **AI 识图（优先推荐）**：识图服务可以单独选智谱/通义/Kimi/OpenAI，并单独填写识图 Key；主模型仍可用 DeepSeek。智谱 `glm-4v-flash` 目前免费。macOS / Android 版通过本地代理转发请求，Web 版需要服务商允许 CORS。
+- **AI 识图（优先推荐）**：识图服务可以单独选智谱/通义/Kimi/OpenAI，并单独填写识图 Key；主模型仍可用 DeepSeek。智谱 `glm-4v-flash` 目前免费。macOS / Windows / Android 版通过本地代理转发请求，Web 版需要服务商允许 CORS。
 - **离线 OCR**：模型/核心在 `public/ocr/`，约 10 MB；中文科目用 `chi_sim`，英语科目用 `eng`；首次加载语言包后离线可用。录入图片改为保留 PNG 或高质量 JPEG，中文识别比之前稳定。
 - 数学/物理公式仍建议人工核对；AI 识图通常比离线 OCR 准，但不能保证 100%。
 - 识别结果会自动把 LaTeX 转成可读符号：`\frac{1}{2}` → `1/2`、`x^2` → `x²`、`\sqrt{x}` → `√x`、`\ce{H2O}` → `H₂O`；`cases`、矩阵、希腊字母、上下标也会处理。AI 识图和离线 OCR 都生效。
@@ -233,7 +242,7 @@ pnpm test      # 数据/OCR/筛选/统计冒烟测试
 ./scripts/build-windows.sh
 ```
 
-脚本会重新构建 Web 产物、用 `scripts/make-ico.mjs` 生成多尺寸 `.ico`，再用 Electron Packager 打出 Windows x64 免安装目录并压缩为 ZIP。在 macOS 上即可交叉打包，首次运行会从 `ELECTRON_MIRROR`（默认 npmmirror）下载 Windows 版 Electron。
+脚本会重新构建 Web 产物、用 `scripts/make-ico.mjs` 生成多尺寸 `.ico`，再用 Electron Packager 打出 Windows x64 免安装目录并压缩为 ZIP。在 macOS 上即可交叉打包，首次运行会从 `ELECTRON_MIRROR`（默认 npmmirror）下载 Windows 版 Electron。前置：Node 20+、macOS 的 `sips`（生成各尺寸图标）、Python 3（生成带 UTF-8 文件名标记的 ZIP）。Windows 包未做代码签名，首次运行可能触发 SmartScreen 提示。
 
 ### Android（10+）
 
@@ -243,7 +252,7 @@ pnpm test      # 数据/OCR/筛选/统计冒烟测试
 ANDROID_SDK_ROOT=/path/to/android-sdk JAVA_HOME=/path/to/jdk17 ./scripts/build-android.sh
 ```
 
-前置：JDK 17、Android SDK Platform 34、Build-Tools 34.0.0。脚本直接调用 `aapt2 / javac / d8 / zipalign / apksigner`，不依赖 Gradle 和 Android Studio。
+前置：JDK 17、Android SDK Platform 34、Build-Tools 34.0.0。脚本直接调用 `aapt2 / javac / d8 / zipalign / apksigner`，不依赖 Gradle 和 Android Studio。若未设置环境变量，脚本默认读取 `/tmp/android-setup/sdk` 与 `/tmp/android-setup/jdk/Contents/Home`。
 
 原生壳自带：本地 HTTP 服务（`127.0.0.1:47822`）承载 Web 资源、相机/相册选择、系统打印桥接、备份文件保存到「下载/拾遗」、AI 请求本地代理。APK 用项目内 `android/keys/shiyi-release.jks` 签名，更新时请保留该文件。
 
@@ -256,7 +265,7 @@ ANDROID_SDK_ROOT=/path/to/android-sdk JAVA_HOME=/path/to/jdk17 ./scripts/build-a
 1. 在 Mac 上双击 `sync-server/启动同步服务.command`，记下窗口里的**局域网地址**和**同步密钥**。
 2. 各端打开「设置 → 跨端同步」，填入地址和密钥并保存：
    - Mac 可用 `http://127.0.0.1:47830`；
-   - 手机必须用 Mac 的局域网地址，例如 `http://192.168.1.10:47830`。
+   - Windows / 手机必须用 Mac 的局域网地址，例如 `http://192.168.1.10:47830`。
 3. 先点「测试连接」，再点「立即同步（合并）」。可打开「打开 App 时自动合并」。
 4. 手机和电脑需在同一 Wi-Fi。跨网络可以装 Tailscale，或把 `sync-server` 部署到 VPS（务必只开 HTTPS 并使用强密钥）。
 
@@ -268,14 +277,14 @@ ANDROID_SDK_ROOT=/path/to/android-sdk JAVA_HOME=/path/to/jdk17 ./scripts/build-a
 
 ## 验证记录
 
-- `node scripts/smoke.mjs` 通过（测试用示例数据、掌握度、筛选、OCR 分区、Markdown/【】标题解析、AI 上下文）。
+- `node scripts/smoke.mjs` 通过（测试用示例数据、九科与六选三选科逻辑、掌握度、筛选、OCR 分区、Markdown/【】标题解析、AI 上下文）。
 - `vite build` 通过。
 - Chromium 桌面 / 390×844 移动端全页面无 console error。
 - 离线 OCR 在浏览器与 Electron 打包版实测可用（中文科目改用 `chi_sim` 后，题干分类与文字识别明显更稳）。
 - 用本地 mock 视觉接口 + 无 CORS 响应验证了 AI 识图、图片上传、Authorization 传递、字段回填和本地代理。
 - 用两个独立 mock 验证了主模型/识图模型分离：AI 识图走智谱 Base URL + 智谱 Key，主模型测试走 DeepSeek Base URL + DeepSeek Key，互不串用。
 - AI 分析空返回：验证了空 content 自动重试、`max_tokens` 4096、reasoner 模型省略 temperature；只返回 reasoning_content 时直接报错，不展示推理过程。
-- 打包版 AI 代理：验证了 `Accept-Encoding: identity` 与 gzip 响应转发，避免代理把压缩响应当成空文本。
+- 打包版 AI 代理：验证了 `Accept-Encoding: identity` 与 gzip 响应转发，避免代理把压缩响应当成空文本；macOS、Windows、Android 桌面/原生壳共用同一套代理逻辑。
 - 修复智谱 GLM-4V-Flash 的 `max_tokens` 上限：识图请求自动限制到 1024；DeepSeek 等主模型仍使用原有长度。
 - 跨端同步：验证了合并、更新、pull、覆盖、错误密钥、409 冲突重试；UI 实测「测试连接」和「立即同步」可用；成绩档案与考试安排也参与合并。
 - 成绩档案：AI 上下文包含成绩/考试安排（实测 prompt 含考试名称与天数）；UI 实测成绩页、AI 成绩诊断、录入保存；同步合并与导入保留成绩。
@@ -289,18 +298,19 @@ ANDROID_SDK_ROOT=/path/to/android-sdk JAVA_HOME=/path/to/jdk17 ./scripts/build-a
 - 验证了空数据状态、旧示例错题清理、设置保存、复盘写入和刷新持久化。
 - 1.0.1：验证了 localStorage→IndexedDB 自动迁移、刷新/重启后数据保留、题干/答案/成绩单三种录入的 AI 识图与手动模式切换；1.0.1 包 CFBundleVersion / APK versionCode 2 & versionName 1.0.1 校验通过。
 - 1.0.2：验证了签到连续天数、周目标、月历、里程碑；作文题目/正文 AI 识图与手动模式、字数自动计算、AI 优化结果保存、单篇/全部 HTML 导出含全部字段；作文参与备份、导入和同步合并；1.0.2 包版本与签名校验通过。
+- 1.0.3：首次使用引导（六选三选科 + API Key 导引）与选科动态生效链路实测通过；macOS（CFBundleShortVersionString 1.0.3、ad-hoc 签名校验通过）、Windows（PE32+ x64、内置版本 1.0.3、ZIP UTF-8 文件名）、Android（versionCode 4 / versionName 1.0.3、v3 签名）三端 1.0.3 包校验通过。
 
 ## 已知边界
 
 - 纯前端 PDF 导出使用浏览器打印（保存为 PDF），不是服务端生成 PDF 文件；这是为了保持零后端、中文排版与 A4 分页稳定。
 - 本机数据存于 IndexedDB，容量按浏览器/系统磁盘配额，不再有固定的 5MB 上限；大量图片时仍请定期导出备份。
-- macOS 包为 Intel x64；Apple Silicon 需要 Rosetta，或按 arm64 重新打包。
+- macOS 包为 Intel x64；Apple Silicon 需要 Rosetta，或按 arm64 重新打包。Windows 包为 x64 免安装版，未做代码签名，SmartScreen 可能提示“仍要运行”。
 - Android APK 最低 Android 10；未在真机 / 模拟器上完整走查 UI。若页面打不开，先确认 47822 端口未被其他应用占用。
 - 离线 OCR 对公式仍不稳定；AI 识图需要自己的 Key 和网络，推荐先用一张清晰的题目图试效果。
 - 作文 OCR 对手写长文可能因视觉模型输出上限截断；建议分段识别或换用长输出模型。AI 升格只提供文本建议，不替代老师的最终判断。
 - 各平台数据独立存储；换端可用「设置 → 导出备份」JSON，或启用自建跨端同步。
 - 跨端同步需要一台在线的同步服务（通常就是你的 Mac）；同步不含删除操作，删除后用覆盖同步。
-- Web 版 AI 直连可能受 CORS 限制；macOS / Android 打包版已用本地代理解决。
+- Web 版 AI 直连可能受 CORS 限制；macOS / Windows / Android 打包版已用本地代理解决。
 - 成绩分析由大模型完成，不提供传统统计模型；数据缺失或满分不一致时，只做得分率/位次/分差层面的比较，并明确标注“数据不足”。
 - 成绩单识图依赖视觉模型，表格文字模糊、跨页或表头缺失时可能识别不全；填报前请核对，识别结果可以手动修改。
 
