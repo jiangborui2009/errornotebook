@@ -30,16 +30,31 @@ import { aiStatus, isAIReady } from './lib/ai.js';
 import { mergeSnapshots, syncNow } from './lib/sync.js';
 import { activeSubjectsFor, normalizeElectives } from './data/taxonomy.js';
 
-const NAV = [
+const PRIMARY_NAV = [
   { id: 'dashboard', label: '总览', short: '总览', icon: 'home' },
   { id: 'bank', label: '错题库', short: '错题', icon: 'library' },
+  { id: 'review', label: '今日复盘', short: '复盘', icon: 'review' },
   { id: 'essays', label: '作文本', short: '作文', icon: 'pen' },
   { id: 'paper', label: '组卷打印', short: '组卷', icon: 'paper' },
+];
+
+const MORE_NAV = [
   { id: 'analysis', label: '薄弱分析', short: '分析', icon: 'chart' },
   { id: 'exams', label: '成绩档案', short: '成绩', icon: 'calendar' },
-  { id: 'review', label: '今日复盘', short: '复盘', icon: 'review' },
   { id: 'checkin', label: '学习签到', short: '签到', icon: 'flame' },
 ];
+
+const NAV = [...PRIMARY_NAV, ...MORE_NAV];
+const MOBILE_PRIMARY_NAV = PRIMARY_NAV.filter((item) => item.id !== 'paper');
+const MOBILE_MORE_NAV = [...PRIMARY_NAV.filter((item) => item.id === 'paper'), ...MORE_NAV];
+const MOBILE_MORE_ROUTES = new Set(['paper', ...MORE_NAV.map((item) => item.id)]);
+const MORE_SHEET_DESC = {
+  paper: '选题、排版、打印与导出 PDF',
+  analysis: '薄弱知识点与掌握度',
+  exams: '历次成绩与考试安排',
+  checkin: '录题签到、连续天数与里程碑',
+  settings: 'AI、选科与数据备份',
+};
 
 const VALID_ROUTES = new Set([...NAV.map((n) => n.id), 'settings']);
 
@@ -54,6 +69,8 @@ export default function App() {
   const [loadError, setLoadError] = useState('');
   const [storageEstimate, setStorageEstimate] = useState({ usage: 0, quota: 0 });
   const [route, setRoute] = useState(readRoute);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [toast, setToast] = useState(null);
   const [entryOpen, setEntryOpen] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -86,6 +103,20 @@ export default function App() {
     window.addEventListener('hashchange', handle);
     return () => window.removeEventListener('hashchange', handle);
   }, []);
+
+  useEffect(() => {
+    if (MORE_NAV.some((item) => item.id === route)) setMoreOpen(true);
+    setMobileMoreOpen(false);
+  }, [route]);
+
+  useEffect(() => {
+    if (!mobileMoreOpen) return undefined;
+    const onKey = (event) => {
+      if (event.key === 'Escape') setMobileMoreOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [mobileMoreOpen]);
 
   useEffect(() => {
     let cancelled = false;
@@ -146,6 +177,7 @@ export default function App() {
   }
 
   function navigate(next, payload) {
+    setMobileMoreOpen(false);
     if (next === 'bank' && !payload) {
       setBankPreset({
         nonce: Date.now(),
@@ -586,6 +618,28 @@ export default function App() {
 
   const activeRoute = route;
   const isPaper = activeRoute === 'paper';
+  const moreActive = MORE_NAV.some((item) => item.id === activeRoute);
+  const mobileMoreActive = MOBILE_MORE_ROUTES.has(activeRoute);
+
+  function renderSideNavItem(item) {
+    const active = activeRoute === item.id;
+    return (
+      <button
+        key={item.id}
+        type="button"
+        className={`side-nav__item ${active ? 'is-active' : ''}`}
+        onClick={() => navigate(item.id)}
+      >
+        <Icon name={item.icon} size={19} />
+        <span>{item.label}</span>
+        {item.id === 'bank' && <em className="side-nav__count">{questions.length}</em>}
+        {item.id === 'essays' && essays.length > 0 && <em className="side-nav__count">{essays.length}</em>}
+        {item.id === 'paper' && paperIds.length > 0 && <em className="side-nav__count side-nav__count--accent">{paperIds.length}</em>}
+        {item.id === 'review' && due.length > 0 && <em className="side-nav__dot" />}
+        {item.id === 'checkin' && !checkedInToday && <em className="side-nav__dot" />}
+      </button>
+    );
+  }
 
   return (
     <div className="app">
@@ -602,22 +656,21 @@ export default function App() {
 
         <nav className="side-nav" aria-label="主导航">
           <span className="side-nav__label">学习台</span>
-          {NAV.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`side-nav__item ${activeRoute === item.id ? 'is-active' : ''}`}
-              onClick={() => navigate(item.id)}
-            >
-              <Icon name={item.icon} size={19} />
-              <span>{item.label}</span>
-              {item.id === 'bank' && <em className="side-nav__count">{questions.length}</em>}
-              {item.id === 'essays' && essays.length > 0 && <em className="side-nav__count">{essays.length}</em>}
-              {item.id === 'paper' && paperIds.length > 0 && <em className="side-nav__count side-nav__count--accent">{paperIds.length}</em>}
-              {item.id === 'review' && due.length > 0 && <em className="side-nav__dot" />}
-              {item.id === 'checkin' && !checkedInToday && <em className="side-nav__dot" />}
-            </button>
-          ))}
+          {PRIMARY_NAV.map(renderSideNavItem)}
+          <button
+            type="button"
+            className={`side-nav__item side-nav__more-toggle ${moreOpen ? 'is-open' : ''} ${moreActive ? 'is-group-active' : ''}`}
+            onClick={() => setMoreOpen((v) => !v)}
+            aria-expanded={moreOpen}
+          >
+            <Icon name="layers" size={19} />
+            <span>更多</span>
+            <span className="side-nav__more-meta">
+              {!moreOpen && !checkedInToday && <em className="side-nav__dot" />}
+              <Icon name="chevronDown" size={15} className="side-nav__chevron" />
+            </span>
+          </button>
+          {moreOpen && <div className="side-nav__sub">{MORE_NAV.map(renderSideNavItem)}</div>}
           <span className="side-nav__label side-nav__label--second">配置</span>
           <button
             type="button"
@@ -780,7 +833,7 @@ export default function App() {
       </main>
 
       <nav className="mobile-nav" aria-label="移动端导航">
-        {NAV.map((item) => (
+        {MOBILE_PRIMARY_NAV.map((item) => (
           <button
             key={item.id}
             type="button"
@@ -790,13 +843,74 @@ export default function App() {
             <span className="mobile-nav__icon">
               <Icon name={item.icon} size={20} />
               {item.id === 'review' && due.length > 0 && <i />}
-              {item.id === 'checkin' && !checkedInToday && <i />}
-              {item.id === 'paper' && paperIds.length > 0 && <b>{paperIds.length}</b>}
             </span>
-            <span>{item.short || item.label.replace('打印', '')}</span>
+            <span>{item.short || item.label}</span>
           </button>
         ))}
+        <button
+          type="button"
+          className={mobileMoreOpen || mobileMoreActive ? 'is-active' : ''}
+          onClick={() => setMobileMoreOpen((v) => !v)}
+          aria-expanded={mobileMoreOpen}
+          aria-label="更多功能"
+        >
+          <span className="mobile-nav__icon">
+            <Icon name="grid" size={20} />
+            {!checkedInToday && !mobileMoreActive && <i />}
+          </span>
+          <span>更多</span>
+        </button>
       </nav>
+
+      {mobileMoreOpen && createPortal(
+        <div className="more-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) setMobileMoreOpen(false); }}>
+          <div className="more-sheet" role="dialog" aria-modal="true" aria-label="更多功能">
+            <div className="more-sheet__head">
+              <div>
+                <strong>更多功能</strong>
+                <em>菜单已精简，其他入口都在这里</em>
+              </div>
+              <button type="button" onClick={() => setMobileMoreOpen(false)} aria-label="关闭">
+                <Icon name="close" size={17} />
+              </button>
+            </div>
+            <div className="more-sheet__grid">
+              {MOBILE_MORE_NAV.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`more-sheet__item ${activeRoute === item.id ? 'is-active' : ''}`}
+                  onClick={() => { setMobileMoreOpen(false); navigate(item.id); }}
+                >
+                  <span className="more-sheet__icon">
+                    <Icon name={item.icon} size={20} />
+                    {item.id === 'paper' && paperIds.length > 0 && <b className="more-sheet__badge">{paperIds.length}</b>}
+                    {item.id === 'checkin' && !checkedInToday && <i className="more-sheet__dot" />}
+                  </span>
+                  <span className="more-sheet__body">
+                    <strong>{item.label}</strong>
+                    <em>{MORE_SHEET_DESC[item.id]}</em>
+                  </span>
+                  <Icon name="chevronRight" size={15} />
+                </button>
+              ))}
+              <button
+                type="button"
+                className={`more-sheet__item ${activeRoute === 'settings' ? 'is-active' : ''}`}
+                onClick={() => { setMobileMoreOpen(false); navigate('settings'); }}
+              >
+                <span className="more-sheet__icon"><Icon name="settings" size={20} /></span>
+                <span className="more-sheet__body">
+                  <strong>设置</strong>
+                  <em>{MORE_SHEET_DESC.settings}</em>
+                </span>
+                <Icon name="chevronRight" size={15} />
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )}
 
       <EntryModal
         open={entryOpen}

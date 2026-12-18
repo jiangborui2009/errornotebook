@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="1.0.3"
+VERSION="1.0.4"
 APP_NAME="拾遗错题本"
 EXE_NAME="${APP_NAME}-${VERSION}"
 
@@ -109,6 +109,10 @@ else
   ( cd release/windows && zip -r -q "../拾遗错题本-${VERSION}-Windows-x64.zip" "${APP_NAME}-win32-x64" -x "*.DS_Store" )
 fi
 
+mkdir -p "v${VERSION}"
+cp "release/拾遗错题本-${VERSION}-Windows-x64.zip" "v${VERSION}/"
+
 echo "完成："
 echo "  $APP_DIR/${EXE_NAME}.exe"
 echo "  release/拾遗错题本-${VERSION}-Windows-x64.zip"
+echo "  v${VERSION}/拾遗错题本-${VERSION}-Windows-x64.zip"

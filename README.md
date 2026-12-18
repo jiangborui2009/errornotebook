@@ -2,25 +2,25 @@
 
 面向高三语数英 + 物化生史地政六选三的纯应试错题本。当前交付 **Web / PWA / macOS（Intel）/ Windows（x64）/ Android** 版本，移动端优先。
 
-本次更新重点：**首次使用引导（六选三选科 + API Key 配置教学）** + **历史/地理/政治科目与动态选科** + **学习签到系统（录题即签到、连续天数、周目标、里程碑）** + **作文本（题目识图、正文 OCR、自动字数、AI 自动优化、独立 HTML 导出）** + **所有录入区 AI 识图 / 手动输入双模式** + **IndexedDB 本机存储** + **历次考试成绩分析** + **跨端同步** + **macOS / Windows / Android 打包**。当前版本 **1.0.3**。可以主模型用 DeepSeek 做分析，识图单独用智谱 GLM-4V-Flash。macOS、Windows 与 Android 版内置本地 AI 代理，避开浏览器直连模型接口的 CORS 问题。
+本次更新重点（1.0.4）：**开篇品牌口号 `made by JBR → Just- Better-Review`** + **首次引导「使用测试 Key」一键填入 DeepSeek 主模型 Key 与智谱 GLM-4V-Flash 识图 Key** + **精简菜单（桌面 5 个主入口 + 可折叠「更多」，移动端 4 个主入口 + 「更多」面板）** + 首次使用引导（六选三选科 + API Key 配置教学）+ 历史/地理/政治科目与动态选科 + 学习签到系统（录题即签到、连续天数、周目标、里程碑）+ 作文本（题目识图、正文 OCR、自动字数、AI 自动优化、独立 HTML 导出）+ 所有录入区 AI 识图 / 手动输入双模式 + IndexedDB 本机存储 + 历次考试成绩分析 + 跨端同步 + macOS / Windows / Android 打包。当前版本 **1.0.4**。可以主模型用 DeepSeek 做分析，识图单独用智谱 GLM-4V-Flash。macOS、Windows 与 Android 版内置本地 AI 代理，避开浏览器直连模型接口的 CORS 问题。
 
-> 完整功能说明（1.0.2 基线）：[docs/功能说明-1.0.2.md](docs/功能说明-1.0.2.md)；1.0.3 新增内容见下方「首次使用引导与选科」和「验证记录」。
+> 完整功能说明（1.0.2 基线）：[docs/功能说明-1.0.2.md](docs/功能说明-1.0.2.md)；1.0.3–1.0.4 新增内容见下方「首次使用引导与选科」「菜单结构」和「验证记录」。
 
 ![总览](docs/screenshots/dashboard.png)
 
 ## 已打包产物
 
-安装包见 [GitHub Releases v1.0.3](https://github.com/jiangborui2009/errornotebook/releases/tag/v1.0.3)。
+安装包见 [GitHub Releases v1.0.4](https://github.com/jiangborui2009/errornotebook/releases/tag/v1.0.4)；全平台 1.0.4 产物也会汇总在项目根目录的 `v1.0.4/`（不进 Git）。
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| macOS（Intel） | [拾遗错题本-1.0.3-macOS-x64.dmg](https://github.com/jiangborui2009/errornotebook/releases/download/v1.0.3/%E6%8B%BE%E9%81%97%E9%94%99%E9%A2%98%E6%9C%AC-1.0.3-macOS-x64.dmg)（[.zip 免安装版](https://github.com/jiangborui2009/errornotebook/releases/download/v1.0.3/%E6%8B%BE%E9%81%97%E9%94%99%E9%A2%98%E6%9C%AC-1.0.3-macOS-x64.zip)） | 拖入 Applications 即可 |
-| Windows（x64） | [拾遗错题本-1.0.3-Windows-x64.zip](https://github.com/jiangborui2009/errornotebook/releases/download/v1.0.3/%E6%8B%BE%E9%81%97%E9%94%99%E9%A2%98%E6%9C%AC-1.0.3-Windows-x64.zip) | 解压后双击 `拾遗错题本-1.0.3.exe`，免安装 |
-| Android 10+ | [拾遗错题本-1.0.3-android.apk](https://github.com/jiangborui2009/errornotebook/releases/download/v1.0.3/%E6%8B%BE%E9%81%97%E9%94%99%E9%A2%98%E6%9C%AC-1.0.3-android.apk) | 传到手机，允许安装未知应用后直接安装 |
+| macOS（Intel） | [拾遗错题本-1.0.4-macOS-x64.dmg](https://github.com/jiangborui2009/errornotebook/releases/download/v1.0.4/%E6%8B%BE%E9%81%97%E9%94%99%E9%A2%98%E6%9C%AC-1.0.4-macOS-x64.dmg)（[.zip 免安装版](https://github.com/jiangborui2009/errornotebook/releases/download/v1.0.4/%E6%8B%BE%E9%81%97%E9%94%99%E9%A2%98%E6%9C%AC-1.0.4-macOS-x64.zip)） | 拖入 Applications 即可 |
+| Windows（x64） | [拾遗错题本-1.0.4-Windows-x64.zip](https://github.com/jiangborui2009/errornotebook/releases/download/v1.0.4/%E6%8B%BE%E9%81%97%E9%94%99%E9%A2%98%E6%9C%AC-1.0.4-Windows-x64.zip) | 解压后双击 `拾遗错题本-1.0.4.exe`，免安装 |
+| Android 10+ | [拾遗错题本-1.0.4-android.apk](https://github.com/jiangborui2009/errornotebook/releases/download/v1.0.4/%E6%8B%BE%E9%81%97%E9%94%99%E9%A2%98%E6%9C%AC-1.0.4-android.apk) | 传到手机，允许安装未知应用后直接安装 |
 
 > 各平台的数据相互独立。换端时在「设置 → 导出备份」导出 JSON，再在新端导入即可。API Key 不写入备份。
 > 如果已经装过旧版：macOS 先完全退出旧版 App 再覆盖安装；Windows 覆盖解压到旧版目录即可；Android 用同一签名的新 APK 直接覆盖安装即可，数据会保留。
-> Windows 版请解压完整 ZIP 后运行文件夹里的 `拾遗错题本-1.0.3.exe`，不要只单独拷贝 exe（需要同目录的 dll、pak、locales、resources）。
+> Windows 版请解压完整 ZIP 后运行文件夹里的 `拾遗错题本-1.0.4.exe`，不要只单独拷贝 exe（需要同目录的 dll、pak、locales、resources）。
 
 ## 立即运行
 
@@ -45,10 +45,19 @@ pnpm test      # 数据/OCR/筛选/统计冒烟测试
 
 首次打开空错题本时会弹出两步引导（已有错题的老用户不会被打断，默认沿用物化生，可在设置里调整）：
 
+- 开篇显示品牌口号：`made by JBR`，随后 J / B / R 三个字母依次展开成 **`Just- Better- Review`**。
 1. **选科组合（六选三）**：语文、数学、英语为必考；从物理、化学、生物、历史、地理、政治中选 3 门，支持「暂用默认：物化生」。
 2. **配置 AI Key（可跳过）**：按 DeepSeek / 智谱 GLM / 通义千问 / Moonshot / OpenAI 给出分步说明与获取链接，可粘贴 Key、测试连接、一键完成并启用 AI；Key 仅保存在本机，不写入备份。
+   - 引导页提供醒目的「**使用测试 Key**」按钮：点击自动填入内置的 **DeepSeek 主模型 Key**（`deepseek-chat`）和 **智谱 GLM-4V-Flash 识图 Key**（Base URL / 模型 / Key 一次填好），并显示识图模型已就绪提示；可直接「测试连接」或「完成并启用 AI」。
+   - 测试 Key 为公用体验额度，可能限流或失效，长期使用建议换成自己的 Key。设置页「AI 大模型接入」也提供同样的「使用测试 Key」入口，方便老用户一键填入。
 
 选科结果保存在 `settings.profile.electives`，影响所有后续界面：错题录入的学科与知识点、错题筛选与组卷筛选、总览 / 薄弱分析的科目雷达与明细、成绩档案的录入科目与默认总分（语数英 450 + 三门选科 300 = 750）。之后可在「设置 → 备考信息 → 选科组合」修改，选满 3 门才能保存；切换选科不会删除已有数据，编辑旧考试时未选科目的成绩也会保留。
+
+## 菜单结构（1.0.4 精简）
+
+- **桌面侧栏**：总览 / 错题库 / 今日复盘 / 作文本 / 组卷打印 5 个主入口；「更多」可折叠展开，收纳薄弱分析、成绩档案、学习签到；设置固定在底部。当处于「更多」里的页面或从总览跳转过去时，菜单会自动展开并高亮当前页。
+- **移动端底栏**：总览 / 错题 / 复盘 / 作文 + 更多（共 5 项）；点「更多」弹出面板，包含组卷打印、薄弱分析、成绩档案、学习签到、设置，并保留对应角标 / 红点提示。
+- 所有旧路由 hash（如 `#/analysis`、`#/exams`、`#/checkin`）保持可用，总览卡片、AI 弹窗等入口不受影响。
 
 ## 已实现功能
 
@@ -98,9 +107,10 @@ pnpm test      # 数据/OCR/筛选/统计冒烟测试
 
 ### 5. AI 预埋
 
-设置页独立配置，不在代码中写死 Key：
+设置页独立配置，不在代码中写死正式 Key（仅内置一组可选的公用测试 Key，可随时在设置里替换为自己的 Key）：
 
 - 服务商：DeepSeek / OpenAI / Moonshot(Kimi) / 智谱 GLM / 通义千问 / 任意 OpenAI 兼容接口。
+- **使用测试 Key**：设置页和首次引导都能一键填入内置的 DeepSeek 主模型 Key + 智谱 GLM-4V-Flash 识图 Key；测试 Key 为公用额度，可能限流或失效。
 - 自定义 Base URL、模型名、API Key（本机保存、可显示/隐藏）。
 - 测试连接、能力开关。
 - **主模型和识图模型分开配置**：例如主模型用 DeepSeek 做薄弱分析/错题精讲/7 天计划，识图单独用智谱 `glm-4v-flash`。识图有独立的服务商、Base URL、API Key 和模型，选择服务商后自动填入地址与模型。
@@ -209,6 +219,7 @@ pnpm test      # 数据/OCR/筛选/统计冒烟测试
 ├── scripts                     # 冒烟测试、make-ico、macOS / Windows / Android 打包脚本
 ├── sync-server                 # 自建跨端同步服务（Python 标准库）
 ├── release                     # 已打包的 DMG / ZIP / APK / Windows ZIP（不进仓库）
+├── v1.0.4                      # 1.0.4 全平台产物汇总：DMG / ZIP / Windows ZIP / APK / 安装说明（不进仓库）
 └── docs/screenshots
 ```
 
@@ -226,7 +237,7 @@ pnpm test      # 数据/OCR/筛选/统计冒烟测试
 
 ### macOS（Intel）
 
-产物：`release/拾遗错题本-1.0.3-macOS-x64.dmg`、`.zip`。
+产物：`release/拾遗错题本-1.0.4-macOS-x64.dmg`、`.zip`，并自动复制到 `v1.0.4/`。
 
 ```bash
 ./scripts/build-macos.sh
@@ -236,7 +247,7 @@ pnpm test      # 数据/OCR/筛选/统计冒烟测试
 
 ### Windows（x64）
 
-产物：`release/拾遗错题本-1.0.3-Windows-x64.zip`（解压后双击 `拾遗错题本-1.0.3.exe`，免安装）。
+产物：`release/拾遗错题本-1.0.4-Windows-x64.zip`（解压后双击 `拾遗错题本-1.0.4.exe`，免安装），并自动复制到 `v1.0.4/`。
 
 ```bash
 ./scripts/build-windows.sh
@@ -246,7 +257,7 @@ pnpm test      # 数据/OCR/筛选/统计冒烟测试
 
 ### Android（10+）
 
-产物：`release/拾遗错题本-1.0.3-android.apk`（versionCode 4，versionName 1.0.3，minSdk 29，targetSdk 34）。
+产物：`release/拾遗错题本-1.0.4-android.apk`（versionCode 5，versionName 1.0.4，minSdk 29，targetSdk 34），并自动复制到 `v1.0.4/`。
 
 ```bash
 ANDROID_SDK_ROOT=/path/to/android-sdk JAVA_HOME=/path/to/jdk17 ./scripts/build-android.sh
@@ -299,6 +310,7 @@ ANDROID_SDK_ROOT=/path/to/android-sdk JAVA_HOME=/path/to/jdk17 ./scripts/build-a
 - 1.0.1：验证了 localStorage→IndexedDB 自动迁移、刷新/重启后数据保留、题干/答案/成绩单三种录入的 AI 识图与手动模式切换；1.0.1 包 CFBundleVersion / APK versionCode 2 & versionName 1.0.1 校验通过。
 - 1.0.2：验证了签到连续天数、周目标、月历、里程碑；作文题目/正文 AI 识图与手动模式、字数自动计算、AI 优化结果保存、单篇/全部 HTML 导出含全部字段；作文参与备份、导入和同步合并；1.0.2 包版本与签名校验通过。
 - 1.0.3：首次使用引导（六选三选科 + API Key 导引）与选科动态生效链路实测通过；macOS（CFBundleShortVersionString 1.0.3、ad-hoc 签名校验通过）、Windows（PE32+ x64、内置版本 1.0.3、ZIP UTF-8 文件名）、Android（versionCode 4 / versionName 1.0.3、v3 签名）三端 1.0.3 包校验通过。
+- 1.0.4：开篇口号动效、测试 Key 一键填入 DeepSeek 主模型 + 智谱 GLM-4V-Flash 识图并保存到设置、精简后的桌面侧栏 / 移动端「更多」面板实测通过；macOS（1.0.4、ad-hoc 签名通过）、Windows（PE32+ x64、`拾遗错题本-1.0.4.exe`、内置 1.0.4）、Android（versionCode 5 / versionName 1.0.4、v3 签名）全平台产物汇总至 `v1.0.4/` 并校验通过。
 
 ## 已知边界
 

@@ -10,3 +10,4 @@ android/assets/
 android/keys/
 build/
 sync-server/data/
+/v[0-9]*/

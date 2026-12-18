@@ -10,6 +10,32 @@ export const AI_PROVIDERS = [
   { id: 'custom', name: '自定义 / 本地模型', baseUrl: 'http://localhost:11434/v1', model: 'qwen2.5:7b', visionModel: '' },
 ];
 
+// 内置体验 Key：DeepSeek 主模型 + 智谱 GLM-4V-Flash 识图。
+// 属于公用测试额度，可能限流或失效；长期使用建议换成自己的 Key。
+export const TEST_AI_KEYS = {
+  main: {
+    provider: 'deepseek',
+    baseUrl: 'https://api.deepseek.com/v1',
+    model: 'deepseek-chat',
+    apiKey: 'sk-d6f76d48efaf4358976b79c944f7faff',
+  },
+  vision: {
+    visionProvider: 'zhipu',
+    visionBaseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+    visionModel: 'glm-4v-flash',
+    visionApiKey: 'd1be899cec58455f802090181149cac7.wLY4i6ZsAIIbZTvo',
+  },
+};
+
+export function fillTestAIKeys(ai = {}) {
+  return {
+    ...ai,
+    enabled: true,
+    ...TEST_AI_KEYS.main,
+    ...TEST_AI_KEYS.vision,
+  };
+}
+
 export function isAIReady(ai) {
   return Boolean(ai?.enabled && ai?.apiKey?.trim() && ai?.baseUrl?.trim() && ai?.model?.trim());
 }

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Icon from './Icon.jsx';
 import { Button, Field } from './ui.jsx';
-import { AI_PROVIDERS, testAIConnection } from '../lib/ai.js';
+import { AI_PROVIDERS, TEST_AI_KEYS, testAIConnection } from '../lib/ai.js';
 import {
   CORE_SUBJECTS,
   DEFAULT_ELECTIVES,
@@ -64,6 +64,12 @@ const WIZARD_PROVIDERS = WIZARD_PROVIDER_IDS
   .map((id) => AI_PROVIDERS.find((p) => p.id === id))
   .filter(Boolean);
 
+function maskKey(value) {
+  const text = String(value || '');
+  if (!text) return '';
+  return text.length <= 12 ? text : `${text.slice(0, 6)}…${text.slice(-4)}`;
+}
+
 export default function Onboarding({ open, settings, onSubmit }) {
   const [step, setStep] = useState(0);
   const [electives, setElectives] = useState(() => normalizeElectives(settings?.profile?.electives));
@@ -76,6 +82,13 @@ export default function Onboarding({ open, settings, onSubmit }) {
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [testKeyApplied, setTestKeyApplied] = useState(false);
+  const [vision, setVision] = useState(() => ({
+    visionProvider: settings?.ai?.visionProvider || '',
+    visionBaseUrl: settings?.ai?.visionBaseUrl || '',
+    visionModel: settings?.ai?.visionModel || '',
+    visionApiKey: settings?.ai?.visionApiKey || '',
+  }));
 
   useEffect(() => {
     if (!open) return undefined;
@@ -88,6 +101,13 @@ export default function Onboarding({ open, settings, onSubmit }) {
     setTesting(false);
     setTestResult(null);
     setSubmitting(false);
+    setTestKeyApplied(false);
+    setVision({
+      visionProvider: settings?.ai?.visionProvider || '',
+      visionBaseUrl: settings?.ai?.visionBaseUrl || '',
+      visionModel: settings?.ai?.visionModel || '',
+      visionApiKey: settings?.ai?.visionApiKey || '',
+    });
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => { document.body.style.overflow = prev; };
@@ -100,6 +120,8 @@ export default function Onboarding({ open, settings, onSubmit }) {
   const guide = PROVIDER_GUIDES[provider?.id] || PROVIDER_GUIDES.deepseek;
   const selectedCount = electives.length;
   const canNext = selectedCount === 3;
+  const testKeyActive = testKeyApplied && apiKey === TEST_AI_KEYS.main.apiKey;
+  const visionConfigured = Boolean(vision.visionApiKey?.trim() && vision.visionModel?.trim());
 
   function toggleElective(id) {
     if (electives.includes(id)) {
@@ -119,6 +141,17 @@ export default function Onboarding({ open, settings, onSubmit }) {
     if (id === providerId) return;
     setProviderId(id);
     setApiKey('');
+    setVision({ visionProvider: '', visionBaseUrl: '', visionModel: '', visionApiKey: '' });
+    setTestKeyApplied(false);
+    setTestResult(null);
+    setShowKey(false);
+  }
+
+  function applyTestKey() {
+    setProviderId(TEST_AI_KEYS.main.provider);
+    setApiKey(TEST_AI_KEYS.main.apiKey);
+    setVision({ ...TEST_AI_KEYS.vision });
+    setTestKeyApplied(true);
     setTestResult(null);
     setShowKey(false);
   }
@@ -147,6 +180,14 @@ export default function Onboarding({ open, settings, onSubmit }) {
   function finish({ skipAI = false } = {}) {
     if (submitting) return;
     const key = apiKey.trim();
+    const visionPatch = vision.visionApiKey?.trim() && vision.visionModel?.trim()
+      ? {
+          visionProvider: vision.visionProvider || '',
+          visionBaseUrl: vision.visionBaseUrl || '',
+          visionModel: vision.visionModel.trim(),
+          visionApiKey: vision.visionApiKey.trim(),
+        }
+      : {};
     const aiPatch = !skipAI && key && provider
       ? {
           provider: provider.id,
@@ -154,6 +195,7 @@ export default function Onboarding({ open, settings, onSubmit }) {
           model: provider.model,
           apiKey: key,
           enabled: true,
+          ...visionPatch,
         }
       : null;
     setSubmitting(true);
@@ -192,6 +234,14 @@ export default function Onboarding({ open, settings, onSubmit }) {
 
         {step === 0 && (
           <div className="onboarding-body">
+            <div className="onboarding-maker" aria-label="made by JBR · Just Better Review">
+              <span className="onboarding-maker__label">made by</span>
+              <span className="jbr-expand" aria-hidden="true">
+                <span className="jbr-unit jbr-unit--1"><b>J</b><i>ust-</i></span>
+                <span className="jbr-unit jbr-unit--2"><b>B</b><i>etter-</i></span>
+                <span className="jbr-unit jbr-unit--3"><b>R</b><i>eview</i></span>
+              </span>
+            </div>
             <div className="onboarding-intro">
               <h2>先确定你的选科组合</h2>
               <p>语数英为必考科目；再从物理、化学、生物、历史、地理、政治中选 3 门。之后可在「设置 → 备考信息」里修改。</p>
@@ -261,6 +311,21 @@ export default function Onboarding({ open, settings, onSubmit }) {
               <p>AI 用于薄弱分析、错题精讲、7 天计划和 AI 识图；不配置也能正常使用错题本、组卷打印、复盘、成绩档案等核心功能。</p>
             </div>
 
+            <div className={`testkey-card ${testKeyActive ? 'is-applied' : ''}`}>
+              <div className="testkey-card__body">
+                <strong><Icon name="sparkles" size={15} /> 没有 API Key？点一下用测试 Key 体验</strong>
+                <p>会自动填入 DeepSeek 主模型 Key 和智谱 GLM-4V-Flash 识图 Key，两栏都会填好，可直接点「测试连接」或「完成并启用 AI」。测试 Key 是公用额度，可能限流或失效，长期使用建议换成自己的 Key。</p>
+              </div>
+              <Button
+                size="sm"
+                variant={testKeyActive ? 'secondary' : 'accent'}
+                icon={testKeyActive ? 'check' : 'key'}
+                onClick={applyTestKey}
+              >
+                {testKeyActive ? '已填入测试 Key' : '使用测试 Key'}
+              </Button>
+            </div>
+
             <div className="onboarding-ai-grid">
               <div className="onboarding-ai-main">
                 <span className="onboarding-label">选择服务商</span>
@@ -318,6 +383,21 @@ export default function Onboarding({ open, settings, onSubmit }) {
                       </button>
                     </div>
                   </Field>
+                  <div className={`onboarding-vision-line ${visionConfigured ? 'is-ready' : ''}`}>
+                    <span className="onboarding-vision-line__icon"><Icon name="scan" size={15} /></span>
+                    <div>
+                      <strong>识图模型（AI 识图）</strong>
+                      {visionConfigured ? (
+                        <p>
+                          智谱 GLM · {vision.visionModel}
+                          <em>已填入{testKeyActive ? '测试 ' : ''}Key</em>
+                          <code>{maskKey(vision.visionApiKey)}</code>
+                        </p>
+                      ) : (
+                        <p>未配置；可点上方「使用测试 Key」自动填入，或完成引导后到设置里配置。</p>
+                      )}
+                    </div>
+                  </div>
                   <div className="onboarding-test-row">
                     <Button
                       size="sm"
@@ -343,7 +423,7 @@ export default function Onboarding({ open, settings, onSubmit }) {
 
                 <div className="onboarding-vision-tip">
                   <Icon name="sparkles" size={15} />
-                  <p>还需要 AI 识图？完成引导后，可在「设置 → AI 大模型接入 → 识图模型」选择智谱 GLM-4V-Flash（免费），用一个单独的智谱 Key 即可。</p>
+                  <p>使用测试 Key 会同时配好智谱 GLM-4V-Flash 识图；用自己的 Key 时，可完成引导后到「设置 → AI 大模型接入 → 识图模型」单独配置识图 Key。</p>
                 </div>
               </div>
             </div>

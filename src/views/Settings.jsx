@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import { Badge, Button, Field, Modal, PageHeader, Switch } from '../components/ui.jsx';
-import { AI_CAPABILITIES, AI_PROVIDERS, aiStatus, aiVisionConfig, isAIReady, isVisionReady, ocrImageWithAI, testAIConnection } from '../lib/ai.js';
+import { AI_CAPABILITIES, AI_PROVIDERS, aiStatus, aiVisionConfig, fillTestAIKeys, isAIReady, isVisionReady, ocrImageWithAI, testAIConnection } from '../lib/ai.js';
 import { formatDate } from '../lib/format.js';
 import { syncHealth } from '../lib/sync.js';
 import { CORE_SUBJECTS, DEFAULT_ELECTIVES, ELECTIVE_SUBJECTS } from '../data/taxonomy.js';
@@ -56,6 +56,14 @@ export default function Settings({
     patch('ai', key, value);
     setTestResult(null);
     setVisionTest(null);
+  }
+
+  function applyTestKeys() {
+    setDraft((prev) => ({ ...prev, ai: fillTestAIKeys(prev.ai) }));
+    setDirty(true);
+    setTestResult(null);
+    setVisionTest(null);
+    onToast?.({ type: 'info', message: '已填入测试 Key（DeepSeek 主模型 + 智谱识图），点「保存设置」生效' });
   }
 
   function chooseProvider(id) {
@@ -285,6 +293,16 @@ export default function Settings({
                 label="启用 AI 辅助"
                 description="关闭后不影响错题、组卷、打印等核心功能"
               />
+            </div>
+
+            <div className="testkey-card settings-testkey">
+              <div className="testkey-card__body">
+                <strong><Icon name="sparkles" size={15} /> 没有 API Key？使用测试 Key 一键体验</strong>
+                <p>自动填入 DeepSeek 主模型 Key 和智谱 GLM-4V-Flash 识图 Key，并打开 AI 开关；测试 Key 是公用额度，可能限流或失效，长期使用建议换成自己的 Key。</p>
+              </div>
+              <Button size="sm" variant="secondary" icon="key" onClick={applyTestKeys}>
+                使用测试 Key
+              </Button>
             </div>
 
             <div className="ai-subhead">
