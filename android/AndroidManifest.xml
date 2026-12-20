@@ -4,6 +4,7 @@
 
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="34" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <queries>
         <intent>
@@ -25,6 +26,12 @@
         android:largeHeap="true"
         android:allowBackup="true"
         android:supportsRtl="true">
+
+        <provider
+            android:name=".ApkProvider"
+            android:authorities="com.shiyi.wrongbook.apkprovider"
+            android:exported="false"
+            android:grantUriPermissions="true" />
 
         <activity
             android:name=".MainActivity"

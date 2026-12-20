@@ -2,19 +2,75 @@ import React from 'react';
 import Icon from './Icon.jsx';
 import { Badge, Button, Modal } from './ui.jsx';
 import { APP_VERSION, downloadLinksFor } from '../lib/updates.js';
+import { detectUpdateEnvironment, updateActionHint, updateActionLabel } from '../lib/updater.js';
 
-export function UpdateBanner({ update, notice, onOpenUpdate, onOpenNotice, onDismissUpdate, onDismissNotice }) {
+function progressPercent(installState) {
+  const value = installState?.percent;
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  return Math.max(0, Math.min(100, Math.round(value)));
+}
+
+function UpdateProgress({ installState }) {
+  if (!installState || (!installState.phase && !installState.error)) return null;
+  const percent = progressPercent(installState);
+  const running = Boolean(installState.running);
+  const error = installState.error;
+  const text = error || installState.message || (running ? '处理中…' : '');
+  if (!text && percent == null) return null;
+  return (
+    <div className={`update-progress ${error ? 'is-error' : ''}`} role="status" aria-live="polite">
+      <div className="update-progress__bar">
+        <span
+          className={percent == null && running ? 'is-indeterminate' : ''}
+          style={percent == null ? undefined : { width: `${percent}%` }}
+        />
+      </div>
+      <p className="update-progress__text">
+        <Icon name={error ? 'alert' : running ? 'download' : 'info'} size={14} />
+        <span>{text}</span>
+        {!error && percent != null && !new RegExp(`${percent}%`).test(text) ? <em>{percent}%</em> : null}
+      </p>
+    </div>
+  );
+}
+
+export function UpdateBanner({
+  update,
+  notice,
+  installState,
+  onInstallUpdate,
+  onOpenUpdate,
+  onOpenNotice,
+  onDismissUpdate,
+  onDismissNotice,
+}) {
   if (!update && !notice) return null;
   if (update) {
+    const running = Boolean(installState?.running);
+    const percent = progressPercent(installState);
+    const subtitle =
+      installState?.error ||
+      (running && installState?.message) ||
+      update.notes?.[0] ||
+      '点击查看更新内容与下载方式';
     return (
       <div className="update-banner update-banner--update" role="status" aria-live="polite">
         <span className="update-banner__icon"><Icon name="sparkles" size={16} /></span>
         <div className="update-banner__body">
           <strong>发现新版本 v{update.latest}</strong>
-          <span>{update.notes?.[0] || '点击查看更新内容与下载方式'}</span>
+          <span>{subtitle}</span>
         </div>
         <div className="update-banner__actions">
-          <Button size="sm" variant="primary" icon="download" onClick={onOpenUpdate}>查看更新</Button>
+          <Button
+            size="sm"
+            variant="primary"
+            icon="download"
+            onClick={onInstallUpdate}
+            loading={running}
+          >
+            {running ? (percent != null ? `更新中 ${percent}%` : '更新中…') : updateActionLabel()}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={onOpenUpdate} disabled={running}>更新内容</Button>
           <button type="button" className="update-banner__close" onClick={onDismissUpdate} aria-label="忽略此版本">
             <Icon name="close" size={15} />
           </button>
@@ -44,9 +100,20 @@ export function UpdateBanner({ update, notice, onOpenUpdate, onOpenNotice, onDis
   );
 }
 
-export function UpdateModal({ open, update, notice, onClose }) {
+export function UpdateModal({ open, update, notice, installState, onInstallUpdate, onClose }) {
   if (!open) return null;
   const links = update ? downloadLinksFor(update.downloads) : [];
+  const env = detectUpdateEnvironment();
+  const busy = Boolean(installState?.running);
+  const percent = progressPercent(installState);
+  const updateFooter = (
+    <>
+      <Button variant="secondary" onClick={onClose} disabled={busy}>稍后</Button>
+      <Button variant="primary" icon="download" onClick={onInstallUpdate} loading={busy}>
+        {busy ? (percent != null ? `更新中 ${percent}%` : '更新中…') : updateActionLabel(env)}
+      </Button>
+    </>
+  );
   return (
     <Modal
       open={open}
@@ -55,7 +122,7 @@ export function UpdateModal({ open, update, notice, onClose }) {
       subtitle={update ? `当前版本 v${APP_VERSION}${update.releasedAt ? ` · 发布于 ${update.releasedAt}` : ''}` : notice?.level === 'warning' ? '重要提醒' : '来自拾遗的推送'}
       size="md"
       className="update-modal"
-      footer={<Button onClick={onClose}>知道了</Button>}
+      footer={update ? updateFooter : <Button onClick={onClose}>知道了</Button>}
     >
       {update ? (
         <div className="update-modal__body">
@@ -73,14 +140,16 @@ export function UpdateModal({ open, update, notice, onClose }) {
               </ul>
             </>
           )}
-          <div className="update-modal__downloads">
+          <UpdateProgress installState={installState} />
+          <p className="update-modal__hint">{updateActionHint(env)}</p>
+          <div className="update-modal__links">
+            <span>手动下载：</span>
             {links.map((link) => (
-              <a key={link.url} className="btn btn--primary btn--sm" href={link.url} target="_blank" rel="noreferrer">
-                <Icon name="download" size={15} /> {link.label}
+              <a key={link.url} href={link.url} target="_blank" rel="noreferrer">
+                {link.label}
               </a>
             ))}
           </div>
-          <p className="update-modal__hint">下载后按原来的方式覆盖安装即可，本机错题、设置与 API Key 都会保留。</p>
         </div>
       ) : notice ? (
         <div className="update-modal__body">

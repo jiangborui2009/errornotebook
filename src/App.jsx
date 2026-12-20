@@ -30,6 +30,7 @@ import { daysToExam, formatDate, uid } from './lib/format.js';
 import { aiStatus, isAIReady } from './lib/ai.js';
 import { mergeSnapshots, syncNow } from './lib/sync.js';
 import { APP_VERSION, checkForUpdates, loadUpdateMemory, saveUpdateMemory } from './lib/updates.js';
+import { runInAppUpdate } from './lib/updater.js';
 import { activeSubjectsFor, normalizeElectives } from './data/taxonomy.js';
 
 const PRIMARY_NAV = [
@@ -83,6 +84,7 @@ export default function App() {
   const [reviewFocus, setReviewFocus] = useState(null);
   const [reviewKey, setReviewKey] = useState(0);
   const [updateState, setUpdateState] = useState({ checking: false, info: null, error: '', checkedAt: '' });
+  const [installState, setInstallState] = useState({ running: false, phase: '', percent: null, message: '', error: '' });
   const [updateModal, setUpdateModal] = useState(null);
   const [dismissedUpdate, setDismissedUpdate] = useState(() => loadUpdateMemory().dismissedUpdate || '');
   const [seenNotices, setSeenNotices] = useState(() => loadUpdateMemory().seenNotices || []);
@@ -205,7 +207,7 @@ export default function App() {
       setUpdateState({ checking: false, info: result, error: '', checkedAt: result.checkedAt });
       if (manual) {
         if (result.hasUpdate) {
-          showToast({ type: 'info', message: `发现新版本 v${result.feed.latest}，已在顶部横幅提示` });
+          showToast({ type: 'info', message: `发现新版本 v${result.feed.latest}，点顶部「立即更新」即可安装` });
         } else {
           showToast({ type: 'success', message: `已是最新版本 v${APP_VERSION}` });
         }
@@ -224,6 +226,57 @@ export default function App() {
       if (manual) showToast({ type: 'error', message });
       return null;
     }
+  }
+
+  function applyInstallStatus(status) {
+    const phase = String(status?.phase || '');
+    const terminal = phase === 'error' || phase === 'manual' || phase === 'install' || phase === 'permission' || phase === 'done';
+    setInstallState((prev) => ({
+      running: terminal ? false : true,
+      phase,
+      percent: typeof status?.percent === 'number' ? status.percent : prev.percent,
+      message: status?.message || prev.message,
+      error: phase === 'error' ? status?.message || '更新失败' : '',
+    }));
+  }
+
+  async function startUpdateInstall() {
+    const feed = updateState.info?.feed;
+    if (!feed || installState.running) return;
+    setUpdateModal({ type: 'update' });
+    setInstallState({ running: true, phase: 'preparing', percent: 0, message: '正在准备更新…', error: '' });
+    try {
+      const result = await runInAppUpdate(feed, { onStatus: applyInstallStatus });
+      if (result?.mode === 'desktop') {
+        setInstallState((prev) => ({
+          ...prev,
+          running: true,
+          phase: 'apply',
+          message: '更新已就绪，应用即将自动重启完成安装…',
+          error: '',
+        }));
+      } else if (result?.mode === 'manual') {
+        showToast({ type: 'info', message: '已开始下载安装包，下载完成后请手动安装' });
+      }
+    } catch (error) {
+      setInstallState({
+        running: false,
+        phase: 'error',
+        percent: null,
+        message: '',
+        error: error?.message || '更新失败',
+      });
+    }
+  }
+
+  function closeUpdateModal() {
+    if (installState.running) return;
+    setUpdateModal(null);
+    setInstallState((prev) =>
+      ['error', 'manual', 'install', 'permission', 'done'].includes(prev.phase)
+        ? { running: false, phase: '', percent: null, message: '', error: '' }
+        : prev,
+    );
   }
 
   function dismissUpdate() {
@@ -816,6 +869,8 @@ export default function App() {
                 ? null
                 : updateState.info?.notices?.find((n) => !seenNotices.includes(n.id)) || null
             }
+            installState={installState}
+            onInstallUpdate={startUpdateInstall}
             onOpenUpdate={() => setUpdateModal({ type: 'update' })}
             onOpenNotice={() => {
               const notice = updateState.info?.notices?.find((n) => !seenNotices.includes(n.id));
@@ -1071,7 +1126,9 @@ export default function App() {
         open={Boolean(updateModal)}
         update={updateModal?.type === 'update' ? updateState.info?.feed || null : null}
         notice={updateModal?.type === 'notice' ? updateModal.notice : null}
-        onClose={() => setUpdateModal(null)}
+        installState={installState}
+        onInstallUpdate={startUpdateInstall}
+        onClose={closeUpdateModal}
       />
 
       <Toast toast={toast} onClose={() => setToast(null)} />

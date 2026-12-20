@@ -820,7 +820,7 @@ export default function Settings({
                 <span className="settings-icon"><Icon name="cloud" size={19} /></span>
                 <div>
                   <h2>版本与更新</h2>
-                  <p>联网获取新版本与推送公告，只读取公开的 updates.json</p>
+                  <p>启动时向自建服务器查询更新，可在应用内一键下载并安装</p>
                 </div>
               </div>
               <div className="settings-section__status">
@@ -833,7 +833,7 @@ export default function Settings({
                 checked={draft.updates?.autoCheck !== false}
                 onChange={(v) => patch('updates', 'autoCheck', v)}
                 label="启动时自动检查更新与公告"
-                description="发现新版本或新公告时，在应用顶部横幅提示；桌面版同时发系统通知"
+                description="发现新版本时顶部横幅可直接一键更新；桌面版同时发系统通知"
               />
             </div>
             <div className="ai-test-row">
@@ -848,13 +848,13 @@ export default function Settings({
                 检查更新
               </Button>
               <a className="btn btn--ghost btn--sm" href={RELEASES_PAGE} target="_blank" rel="noreferrer">
-                <Icon name="external" size={14} /> 发布页面
+                <Icon name="external" size={14} /> 安装包列表
               </a>
               {updateState?.info && (
                 <span className="test-result is-ok">
                   <Icon name={updateState.info.hasUpdate ? 'sparkles' : 'checkCircle'} size={14} />
                   {updateState.info.hasUpdate
-                    ? `发现新版本 v${updateState.info.feed.latest}，已在页面顶部横幅提示`
+                    ? `发现新版本 v${updateState.info.feed.latest}，点顶部「立即更新」即可升级`
                     : `已是最新版本 v${appVersion}`}
                 </span>
               )}
@@ -875,7 +875,7 @@ export default function Settings({
               </div>
             )}
             <p className="security-note">
-              <Icon name="info" size={14} /> 更新源：jsDelivr（GitHub 仓库 updates.json）优先，自建服务器 updates.json 兜底；检查更新不会上传本机数据。
+              <Icon name="info" size={14} /> 更新源：自建服务器 updates.json 与 /releases/latest/（服务器只保留最新版本安装包）；检查更新不会上传本机数据。
             </p>
           </section>
 

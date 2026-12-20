@@ -1,11 +1,9 @@
-// 拾遗错题本：联网检查更新与推送公告（1.0.5）
-// 更新源是仓库根目录的 updates.json（JSON 静态文件）：jsDelivr 优先，自建服务器兜底。
-export const APP_VERSION = '1.0.5';
-export const RELEASES_PAGE = 'https://github.com/jiangborui2009/errornotebook/releases';
-export const UPDATE_FEED_URLS = [
-  'https://cdn.jsdelivr.net/gh/jiangborui2009/errornotebook@main/updates.json',
-  'http://221.204.237.61/updates.json',
-];
+// 拾遗错题本：联网检查更新与推送公告（1.0.6）
+// 更新源是自建服务器上的 updates.json（JSON 静态文件），安装包同样由自建服务器托管。
+export const APP_VERSION = '1.0.6';
+export const UPDATE_SERVER = 'http://221.204.237.61';
+export const RELEASES_PAGE = `${UPDATE_SERVER}/releases/latest/`;
+export const UPDATE_FEED_URLS = [`${UPDATE_SERVER}/updates.json`];
 export const UPDATE_STORAGE_KEY = 'shiyi_wrongbook_updates_v1';
 export const UPDATE_CHECK_INTERVAL = 6 * 60 * 60 * 1000;
 
@@ -55,7 +53,7 @@ export function downloadLinksFor(downloads = {}) {
   } else if (platform === 'android') {
     push('下载 Android 版（.apk）', downloads.android);
   }
-  push('打开 GitHub Releases 页面', downloads.releasePage || RELEASES_PAGE);
+  push('打开安装包列表', downloads.releasePage || RELEASES_PAGE);
   return list;
 }
 

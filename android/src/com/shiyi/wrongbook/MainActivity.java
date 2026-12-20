@@ -8,10 +8,12 @@ import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.SystemClock;
 import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintManager;
 import android.provider.MediaStore;
+import android.provider.Settings;
 import android.util.Base64;
 import android.view.View;
 import android.webkit.JavascriptInterface;
@@ -23,7 +25,18 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
+import org.json.JSONObject;
+
+import java.io.BufferedInputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.Locale;
 
 public class MainActivity extends Activity {
     private static final int FILE_REQUEST = 4201;
@@ -32,6 +45,7 @@ public class MainActivity extends Activity {
     private WebView webView;
     private ValueCallback<Uri[]> fileCallback;
     private Uri cameraUri;
+    private volatile boolean updateDownloading = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -179,6 +193,122 @@ public class MainActivity extends Activity {
         setContentView(webView);
     }
 
+
+    private String formatUpdateProgress(int percent, long received, long total) {
+        if (total > 0 && percent >= 0) {
+            return String.format(
+                    Locale.US,
+                    "正在下载安装包 %d%%（%.1f MB / %.1f MB）",
+                    percent,
+                    received / 1048576.0,
+                    total / 1048576.0);
+        }
+        return String.format(Locale.US, "正在下载安装包（已下载 %.1f MB）", received / 1048576.0);
+    }
+
+    private void emitUpdateEvent(final String phase, final int percent, final long received, final long total, final String message) {
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("phase", phase);
+            if (percent >= 0) obj.put("percent", percent);
+            obj.put("received", received);
+            obj.put("total", total);
+            if (message != null) obj.put("message", message);
+            final String js = "window.__shiyiUpdateEvent && window.__shiyiUpdateEvent(" + obj.toString() + ")";
+            runOnUiThread(() -> {
+                if (webView != null) webView.evaluateJavascript(js, null);
+            });
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void downloadAndInstallApk(String urlString, String version) {
+        File cacheDir = getCacheDir();
+        String tag = version == null || version.isEmpty() ? "latest" : version;
+        final File apkFile = new File(cacheDir, "shiyi-update-" + tag + ".apk");
+        final File partFile = new File(cacheDir, apkFile.getName() + ".part");
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL(urlString);
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(60000);
+            conn.setInstanceFollowRedirects(true);
+            conn.setRequestProperty("User-Agent", "ShiyiAndroid/" + tag);
+            conn.setRequestProperty("Accept", "*/*");
+            int code = conn.getResponseCode();
+            if (code != HttpURLConnection.HTTP_OK) throw new IOException("HTTP " + code);
+            long total = conn.getContentLengthLong();
+            if (partFile.exists()) partFile.delete();
+            InputStream in = new BufferedInputStream(conn.getInputStream());
+            FileOutputStream out = new FileOutputStream(partFile);
+            byte[] buffer = new byte[16384];
+            long received = 0;
+            long lastEmit = 0;
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                out.write(buffer, 0, read);
+                received += read;
+                long now = SystemClock.elapsedRealtime();
+                if (now - lastEmit >= 150) {
+                    lastEmit = now;
+                    int percent = total > 0 ? (int) Math.min(99L, received * 100L / total) : -1;
+                    emitUpdateEvent("download", percent, received, total, formatUpdateProgress(percent, received, total));
+                }
+            }
+            out.flush();
+            out.close();
+            in.close();
+            if (total > 0 && received != total) throw new IOException("下载不完整，请重试");
+            FileInputStream check = new FileInputStream(partFile);
+            byte[] magic = new byte[2];
+            int got = check.read(magic);
+            check.close();
+            if (got < 2 || magic[0] != 0x50 || magic[1] != 0x4B) throw new IOException("安装包校验失败");
+            if (apkFile.exists()) apkFile.delete();
+            if (!partFile.renameTo(apkFile)) throw new IOException("无法保存安装包");
+            emitUpdateEvent("download", 100, received, total, "下载完成，正在准备安装…");
+            final long finalReceived = received;
+            final long finalTotal = total;
+            runOnUiThread(() -> {
+                updateDownloading = false;
+                try {
+                    if (!getPackageManager().canRequestPackageInstalls()) {
+                        emitUpdateEvent("permission", -1, 0, 0, "请在系统设置里允许「拾遗错题本」安装未知应用，返回后再点一次「立即下载并安装」。");
+                        Intent settings = new Intent(
+                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.parse("package:" + getPackageName()));
+                        settings.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(settings);
+                        return;
+                    }
+                    Uri apkUri = new Uri.Builder()
+                            .scheme("content")
+                            .authority(ApkProvider.AUTHORITY)
+                            .appendPath(apkFile.getName())
+                            .build();
+                    Intent install = new Intent(Intent.ACTION_VIEW);
+                    install.setDataAndType(apkUri, "application/vnd.android.package-archive");
+                    install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                    emitUpdateEvent("install", 100, finalReceived, finalTotal, "安装包已下载，正在打开系统安装程序…");
+                    startActivity(install);
+                } catch (Exception e) {
+                    emitUpdateEvent("error", -1, 0, 0, "打开安装程序失败：" + e.getMessage());
+                }
+            });
+        } catch (Exception e) {
+            updateDownloading = false;
+            try {
+                if (partFile.exists()) partFile.delete();
+            } catch (Exception ignored) {
+            }
+            String detail = e.getMessage() == null ? "请检查网络后重试" : e.getMessage();
+            emitUpdateEvent("error", -1, 0, 0, "更新下载失败：" + detail);
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
     private class Bridge {
         @JavascriptInterface
         public void printPage() {
@@ -221,6 +351,21 @@ public class MainActivity extends Activity {
                 final String finalMessage = message;
                 runOnUiThread(() -> Toast.makeText(MainActivity.this, finalMessage, Toast.LENGTH_LONG).show());
             }).start();
+        }
+
+        @JavascriptInterface
+        public void installUpdate(final String url, final String version) {
+            if (updateDownloading) {
+                emitUpdateEvent("download", -1, 0, 0, "正在下载更新，请稍候…");
+                return;
+            }
+            if (url == null || !(url.startsWith("http://") || url.startsWith("https://"))) {
+                emitUpdateEvent("error", -1, 0, 0, "更新地址无效");
+                return;
+            }
+            updateDownloading = true;
+            final String safeVersion = version == null ? "" : version.replaceAll("[^0-9A-Za-z._-]", "");
+            new Thread(() -> downloadAndInstallApk(url, safeVersion)).start();
         }
     }
 }

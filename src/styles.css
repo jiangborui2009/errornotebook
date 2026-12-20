@@ -2616,3 +2616,79 @@ input[type="date"] { color-scheme: light; }
 @media print {
   .update-banner { display: none !important; }
 }
+
+/* =========================================================
+   1.0.6 应用内一键更新：进度条 / 手动下载链接
+   ========================================================= */
+.update-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-soft);
+  border-radius: 9px;
+  background: var(--panel-soft);
+}
+.update-progress.is-error {
+  border-color: #e3b9b0;
+  background: #fbf0ed;
+}
+.update-progress__bar {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(31, 42, 51, 0.09);
+  overflow: hidden;
+}
+.update-progress__bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent), #d28a5c);
+  transition: width 0.25s ease;
+}
+.update-progress__bar > span.is-indeterminate {
+  width: 38%;
+  animation: update-indeterminate 1.2s ease-in-out infinite;
+}
+@keyframes update-indeterminate {
+  0% { margin-left: -40%; }
+  100% { margin-left: 100%; }
+}
+.update-progress.is-error .update-progress__bar { display: none; }
+.update-progress__text {
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+.update-progress__text svg { flex: 0 0 auto; margin-top: 3px; }
+.update-progress__text em {
+  font-style: normal;
+  font-weight: 600;
+  margin-left: auto;
+  color: var(--accent-dark);
+}
+.update-progress.is-error .update-progress__text { color: #a13e2c; }
+.update-modal__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.update-modal__links a {
+  color: var(--accent-dark);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.update-modal__links a:hover { color: var(--accent); }
+.update-modal .modal__foot { gap: 8px; }
+@media (max-width: 720px) {
+  .update-banner__actions { flex-wrap: wrap; }
+}

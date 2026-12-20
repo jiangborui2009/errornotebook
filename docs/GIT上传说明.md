@@ -1,4 +1,4 @@
-# Git 上传说明（拾遗错题本 v1.0.5）
+# Git 上传说明（拾遗错题本 v1.0.6）
 
 本目录已经初始化好 Git 仓库并完成首次提交，分支为 `main`。  
 远程仓库地址：`https://github.com/jiangborui2009/errornotebook.git`
@@ -9,20 +9,41 @@
 cd "/Users/jiangborui/Documents/Default Project/cuotiben/错题本"
 git remote add origin https://github.com/jiangborui2009/errornotebook.git   # 已绑定则跳过
 git push -u origin main
-git push origin v1.0.5
+git push origin v1.0.6
 ```
 
 > 如果远程仓库已有初始化提交导致被拒，先执行 `git pull --rebase origin main`，再 `git push -u origin main`。
 
-## 二、发布安装包（Release）
+## 二、发布安装包（自建服务器，只保留最新版本）
 
-在 GitHub 仓库的 **Releases → Draft a new release** 选择 tag `v1.0.5`，把 `release/v1.0.5/` 下的文件拖进附件区上传（`release/` 不进仓库）：
+1.0.6 起，应用更新清单和安装包都走自建服务器 `221.204.237.61`，不再依赖 GitHub Releases；GitHub 仅用于代码备份，可打 tag 但不影响更新。
 
-- `拾遗错题本-1.0.5-macOS-x64.dmg`
-- `拾遗错题本-1.0.5-macOS-x64.zip`
-- `拾遗错题本-1.0.5-Windows-x64.zip`
-- `拾遗错题本-1.0.5-android.apk`
-- `安装说明.txt`
+```bash
+# 1) 打包（三端产物在 release/v1.0.6/）
+./scripts/build-macos.sh
+./scripts/build-windows.sh
+ANDROID_SDK_ROOT=/tmp/android-setup/sdk JAVA_HOME=/tmp/jdk17-full/jdk-17.0.21.1+2/Contents/Home ./scripts/build-android.sh
+
+# 2) 上传到服务器暂存目录（改名为 ASCII 文件名）
+ssh songze@221.204.237.61 'rm -rf ~/shiyi-release-stage && mkdir -p ~/shiyi-release-stage'
+scp "release/v1.0.6/拾遗错题本-1.0.6-macOS-x64.dmg" songze@221.204.237.61:~/shiyi-release-stage/
+scp "release/v1.0.6/拾遗错题本-1.0.6-macOS-x64.zip" songze@221.204.237.61:~/shiyi-release-stage/
+scp "release/v1.0.6/拾遗错题本-1.0.6-Windows-x64.zip" songze@221.204.237.61:~/shiyi-release-stage/
+scp "release/v1.0.6/拾遗错题本-1.0.6-android.apk" songze@221.204.237.61:~/shiyi-release-stage/
+# 在服务器上重命名并核对 sha256（应与本地 shasum -a 256 一致）
+# 3) 整目录替换 /var/www/glm-ocr/releases/latest/（旧版本安装包不保留在服务器）
+# 4) 把新的 updates.json 上传覆盖 /var/www/glm-ocr/updates.json
+# 5) 清理暂存目录 ~/shiyi-release-stage
+```
+
+服务器上只保留最新版本的四个安装包：
+
+- `Shiyi-<版本>-macOS-x64.dmg`
+- `Shiyi-<版本>-macOS-x64.zip`
+- `Shiyi-<版本>-Windows-x64.zip`
+- `Shiyi-<版本>-android.apk`
+
+`updates.json` 中的 `downloads` 指向 `http://221.204.237.61/releases/latest/` 下的对应文件；发新版时更新 `latest`、`notes`、`downloads`、`notices`（建议换新的公告 `id`）。
 
 ## 三、以后更新
 
@@ -37,7 +58,7 @@ git push
 `.gitignore` 已排除以下内容，无需手动处理：
 
 - 依赖与缓存：`node_modules/`、`.pnpm-store/`、`.runtime/`
-- 构建与发布产物：`dist/`、`release/`（含 `v1.0.5/` 成品与 `archive/` 旧版）、`build/`、`android/build/`、`android/assets/`
+- 构建与发布产物：`dist/`、`release/`（含 `v1.0.6/` 等各版本成品与 `archive/` 旧版）、`build/`、`android/build/`、`android/assets/`
 - 系统/日志：`.DS_Store`、`*.log`
 - 签名密钥：`android/keys/`（含 `shiyi-release.jks`，**切勿上传**）
 - 本地数据：`sync-server/data/`

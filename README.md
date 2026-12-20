@@ -2,9 +2,28 @@
 
 面向高三语数英 + 物化生史地政六选三的纯应试错题本。当前交付 **Web / PWA / macOS（Intel）/ Windows（x64）/ Android** 版本，移动端优先。
 
-本次更新重点（1.0.5）：**识图默认换成自建 GLM-OCR**（版面分析 + 文字识别，题目 / 答案 / 作文 / 成绩单统一使用，不再依赖视觉大模型 Key）+ **联网更新推送**（启动自动检查新版本与公告，应用内横幅 / 弹窗，桌面版系统通知，设置页手动检查）+ **主模型省流**（DeepSeek 默认切到 `deepseek-flash`，新增「思考强度」设置，默认「低」、可一键关闭，压缩输出上限与 AI 上下文）。同时保留 1.0.4 的开篇口号、首次引导「使用测试 Key」、精简菜单、六选三选科、学习签到、作文本、AI 分析与 macOS / Windows / Android 打包。当前版本 **1.0.5**。
+本次更新重点（1.0.6）：**应用内一键更新**（macOS / Windows 桌面版与 Android 版在顶部横幅或更新弹窗点「立即更新」即可自动下载、安装并重启 / 打开系统安装界面，实时显示进度，失败可重试）+ **更新源与安装包完全迁到自建服务器**（唯一更新源 `http://221.204.237.61/updates.json`，安装包托管在 `http://221.204.237.61/releases/latest/`，服务器只保留最新版本，不再依赖 GitHub / jsDelivr）。同时保留 1.0.5 的 GLM-OCR 默认识图、主模型省流与思考强度、联网公告，1.0.4 的开篇口号 / 测试 Key / 精简菜单 / 六选三选科 / 签到 / 作文本 / AI 分析，以及 macOS / Windows / Android 打包。当前版本 **1.0.6**。
 
-> 完整功能说明（1.0.2 基线）：[docs/功能说明-1.0.2.md](docs/功能说明-1.0.2.md)；1.0.3–1.0.5 新增内容见下方「1.0.5 更新重点」「首次使用引导与选科」「菜单结构」和「验证记录」。
+> 完整功能说明（1.0.2 基线）：[docs/功能说明-1.0.2.md](docs/功能说明-1.0.2.md)；1.0.3–1.0.6 新增内容见下方「1.0.6 更新重点」「1.0.5 更新重点」「首次使用引导与选科」「菜单结构」和「验证记录」。
+
+## 1.0.6 更新重点
+
+### 1. 应用内一键更新
+
+- 顶部横幅与更新弹窗都提供「**立即更新并重启**」（macOS / Windows）或「**立即下载并安装**」（Android）按钮，点击后不再跳转浏览器或 GitHub，全程在应用内完成；弹窗实时显示下载进度（百分比 + MB）、解压 / 校验阶段与错误原因，失败可直接重试。
+- **macOS（Electron）**：`electron/main.cjs` 下载 `macosZip` → 校验 ZIP 头 → 用 `ditto` 解压并核对 `CFBundleShortVersionString` → 生成后台 `apply.sh` 等待主进程退出后把新 `.app` 替换到原位置、移除 quarantine、重新 `open` 并清理临时目录；应用随后自动退出，由脚本拉起新版。
+- **Windows（Electron）**：下载 Windows ZIP → PowerShell `Expand-Archive` 解压 → 生成 UTF-16LE 编码的隐藏 PowerShell 更新脚本（`-EncodedCommand`，避免中文路径批处理编码问题）→ 等待主进程退出后原子重命名旧目录、移动新目录、启动新 exe、失败自动回滚旧版；主进程 800ms 后自动退出。
+- **Android**：`MainActivity.Bridge.installUpdate(url, version)` 由原生线程下载 APK 到应用缓存并回传进度（`window.__shiyiUpdateEvent`），校验 `PK` 头后通过自定义 `ApkProvider`（`content://com.shiyi.wrongbook.apkprovider/...`）拉起系统安装界面；首次会在系统设置里引导开启「允许安装未知应用」。
+- **Web / 浏览器**：无法自动安装，点击后直接触发对应平台安装包下载，并提示手动覆盖安装。
+- 下载由主进程 / 原生层完成，带 60 秒超时、重定向跟随与 Content-Length 完整性校验；桌面端若应用所在目录不可写会提前报错并提示手动下载。
+
+### 2. 更新源与安装包托管（只保留最新版本）
+
+- 更新清单只从自建服务器读取：`http://221.204.237.61/updates.json`（`src/lib/updates.js` 中的 `UPDATE_FEED_URLS` 仅此一项），不再请求 jsDelivr / GitHub。
+- 安装包托管在 `http://221.204.237.61/releases/latest/`，对应服务器目录 `/var/www/glm-ocr/releases/latest/`；nginx 新增 `location /releases/`，开启目录列表（`autoindex`）、CORS、Range 断点续传与正确 MIME（apk / zip / dmg）。
+- 服务器只保留**最新版本**的 4 个安装包（`Shiyi-<版本>-macOS-x64.dmg`、`-macOS-x64.zip`、`-Windows-x64.zip`、`-android.apk`），发布新版本时整目录替换，旧版本包不在服务器保留（本机 `release/v1.0.x/` 仍保留归档）。
+- 发布流程：三端打包 → 上传到服务器暂存目录并核对 SHA-256 → 替换 `/var/www/glm-ocr/releases/latest/` → 更新 `/var/www/glm-ocr/updates.json`（`latest` / `notes` / `downloads` / `notices` 均指向新版本）→ 清理暂存。
+- 更新清单 `notices` 继续支持公告推送（`id` 去重、`minVersion` / `maxVersion` / `expiresAt`）；`updates.json` 的 `downloads.releasePage` 指向服务器安装包列表页，弹窗底部保留「手动下载」链接作为兜底。
 
 ## 1.0.5 更新重点
 
@@ -21,7 +40,7 @@
 - 应用启动后自动读取更新清单 `updates.json`（`latest` / `notes` / `downloads` / `notices`），发现新版本时在页面顶部显示横幅，点「查看更新」弹出更新说明与三端下载按钮；桌面版同时发系统通知。
 - 清单里的 `notices` 支持推送公告（按 `id` 去重，可设 `minVersion` / `maxVersion` / `expiresAt`），已读状态存在本机 `localStorage`。
 - 设置页新增「版本与更新」：显示当前版本、自动检查开关、「检查更新」按钮、发布页入口和更新说明预览。
-- 更新源：`https://cdn.jsdelivr.net/gh/jiangborui2009/errornotebook@main/updates.json` 优先，`http://221.204.237.61/updates.json` 兜底。**以后发新版只需修改仓库根目录 `updates.json`（`latest`、`notes`、`downloads`、`notices`）并推送到 `main`**；自建服务器 `/var/www/glm-ocr/updates.json` 同步一份即可。
+- 更新源（1.0.5 行为，已被 1.0.6 替代）：1.0.5 先读 jsDelivr（GitHub 仓库）再回退自建服务器；**1.0.6 起只读自建服务器 `http://221.204.237.61/updates.json`**，安装包也由服务器托管，详见「1.0.6 更新重点」。
 
 ### 3. 主模型调用省流（默认 DeepSeek）
 
@@ -38,18 +57,18 @@
 
 ## 已打包产物
 
-安装包见 [GitHub Releases v1.0.5](https://github.com/jiangborui2009/errornotebook/releases/tag/v1.0.5)；全平台 1.0.5 产物汇总在 `release/v1.0.5/`（不进 Git），1.0.4 及更早版本保留在 `release/v1.0.4/` 与 `release/archive/`。
+安装包托管在 [服务器安装包列表](http://221.204.237.61/releases/latest/)（服务器只保留最新版本）；本机 1.0.6 全平台产物在 `release/v1.0.6/`（不进 Git），1.0.5 及更早版本保留在 `release/v1.0.5/`、`release/v1.0.4/` 与 `release/archive/`。
 
-| 平台 | 文件 | 说明 |
+| 平台 | 文件（服务器 /releases/latest/） | 说明 |
 | --- | --- | --- |
-| macOS（Intel） | [拾遗错题本-1.0.5-macOS-x64.dmg](https://github.com/jiangborui2009/errornotebook/releases/download/v1.0.5/%E6%8B%BE%E9%81%97%E9%94%99%E9%A2%98%E6%9C%AC-1.0.5-macOS-x64.dmg)（[.zip 免安装版](https://github.com/jiangborui2009/errornotebook/releases/download/v1.0.5/%E6%8B%BE%E9%81%97%E9%94%99%E9%A2%98%E6%9C%AC-1.0.5-macOS-x64.zip)） | 拖入 Applications 即可 |
-| Windows（x64） | [拾遗错题本-1.0.5-Windows-x64.zip](https://github.com/jiangborui2009/errornotebook/releases/download/v1.0.5/%E6%8B%BE%E9%81%97%E9%94%99%E9%A2%98%E6%9C%AC-1.0.5-Windows-x64.zip) | 解压后双击 `拾遗错题本-1.0.5.exe`，免安装 |
-| Android 10+ | [拾遗错题本-1.0.5-android.apk](https://github.com/jiangborui2009/errornotebook/releases/download/v1.0.5/%E6%8B%BE%E9%81%97%E9%94%99%E9%A2%98%E6%9C%AC-1.0.5-android.apk) | 传到手机，允许安装未知应用后直接安装 |
+| macOS（Intel） | [Shiyi-1.0.6-macOS-x64.dmg](http://221.204.237.61/releases/latest/Shiyi-1.0.6-macOS-x64.dmg)（[.zip 自动更新用](http://221.204.237.61/releases/latest/Shiyi-1.0.6-macOS-x64.zip)） | 拖入 Applications 即可；旧版可在 App 内一键更新 |
+| Windows（x64） | [Shiyi-1.0.6-Windows-x64.zip](http://221.204.237.61/releases/latest/Shiyi-1.0.6-Windows-x64.zip) | 解压后双击 `拾遗错题本-1.0.6.exe`，免安装 |
+| Android 10+ | [Shiyi-1.0.6-android.apk](http://221.204.237.61/releases/latest/Shiyi-1.0.6-android.apk) | 传到手机，允许安装未知应用后直接安装 |
 
 > 各平台的数据相互独立。换端时在「设置 → 导出备份」导出 JSON，再在新端导入即可。API Key 不写入备份。
-> 1.0.4 老用户：直接覆盖安装 1.0.5 即可保留数据，首次打开会自动补齐新的默认设置（GLM-OCR 识图 + 低思考强度）；升级后会收到 1.0.5 的联网更新 / 公告提示。
+> 1.0.5 老用户：打开应用会在顶部看到新版本横幅，点「立即更新并重启」/「立即下载并安装」即可自动升级（1.0.5 用户会打开弹窗，从里面的服务器链接下载 1.0.6；升级到 1.0.6 之后即可一键更新）。数据会保留。
 > 如果已经装过旧版：macOS 先完全退出旧版 App 再覆盖安装；Windows 覆盖解压到旧版目录即可；Android 用同一签名的新 APK 直接覆盖安装即可，数据会保留。
-> Windows 版请解压完整 ZIP 后运行文件夹里的 `拾遗错题本-1.0.5.exe`，不要只单独拷贝 exe（需要同目录的 dll、pak、locales、resources）。
+> Windows 版请解压完整 ZIP 后运行文件夹里的 `拾遗错题本-1.0.6.exe`，不要只单独拷贝 exe（需要同目录的 dll、pak、locales、resources）。
 
 ## 立即运行
 
@@ -237,24 +256,26 @@ pnpm test      # 数据/OCR/筛选/统计冒烟测试
 │   │   ├── ocr.js              # Tesseract 初始化、图片压缩、文本分区
 │   │   ├── glmocr.js           # 自建 GLM-OCR 客户端、Markdown 清洗与表格提取
 │   │   ├── examOCR.js          # 成绩单两张表的 Markdown/HTML 解析
-│   │   ├── updates.js          # 版本比较、更新清单解析与公告过滤
+│   │   ├── updates.js          # 版本比较、更新清单解析与公告过滤（更新源：自建服务器）
+│   │   ├── updater.js          # 应用内更新：平台选择、桌面/Android 桥接与 Web 下载兜底
 │   │   ├── ai.js               # OpenAI 兼容 API 封装、思考强度与 Prompt
 │   │   ├── sync.js             # 自建同步的合并与 push/pull
 │   │   └── storage.js          # 本地存储、导入导出
 │   └── views                   # 总览/错题库/作文/组卷/分析/成绩/复盘/签到/设置
-├── updates.json                # 联网更新清单（最新版本 / 更新说明 / 下载地址 / 推送公告）
+├── updates.json                # 联网更新清单（最新版本 / 更新说明 / 服务器下载地址 / 推送公告）
 ├── public
 │   ├── ocr                     # 离线 OCR worker、WASM、chi_sim/eng 模型
 │   ├── icons                   # PWA 图标
 │   ├── manifest.webmanifest
 │   └── sw.js
 ├── electron                    # macOS / Windows 桌面壳、静态服务、AI 代理
-├── android                     # Android WebView 壳、本地服务、打印/相机/代理
+├── android                     # Android WebView 壳、本地服务、打印/相机/代理、APK 更新下载与安装
 ├── scripts                     # 冒烟测试、make-ico、macOS / Windows / Android 打包脚本
 ├── sync-server                 # 自建跨端同步服务（Python 标准库）
 ├── release                     # 打包产物（不进仓库）
-│   ├── v1.0.5                  # 当前版全平台成品：DMG / ZIP / Windows ZIP / APK / 安装说明
-│   ├── v1.0.4                  # 上一版全平台成品
+│   ├── v1.0.6                  # 当前版全平台成品：DMG / ZIP / Windows ZIP / APK / 安装说明
+│   ├── v1.0.5                  # 上一版全平台成品
+│   ├── v1.0.4                  # 更早版本全平台成品
 │   └── archive                 # 旧版本归档：v1.0.2 / v1.0.3
 └── docs                        # 功能说明、项目介绍图、GIT上传说明与 screenshots/ 截图
 ```
@@ -274,7 +295,7 @@ pnpm test      # 数据/OCR/筛选/统计冒烟测试
 
 ### macOS（Intel）
 
-产物：`release/v1.0.5/拾遗错题本-1.0.5-macOS-x64.dmg`、`.zip`。
+产物：`release/v1.0.6/拾遗错题本-1.0.6-macOS-x64.dmg`、`.zip`。
 
 ```bash
 ./scripts/build-macos.sh
@@ -284,7 +305,7 @@ pnpm test      # 数据/OCR/筛选/统计冒烟测试
 
 ### Windows（x64）
 
-产物：`release/v1.0.5/拾遗错题本-1.0.5-Windows-x64.zip`（解压后双击 `拾遗错题本-1.0.5.exe`，免安装）。
+产物：`release/v1.0.6/拾遗错题本-1.0.6-Windows-x64.zip`（解压后双击 `拾遗错题本-1.0.6.exe`，免安装）。
 
 ```bash
 ./scripts/build-windows.sh
@@ -294,7 +315,7 @@ pnpm test      # 数据/OCR/筛选/统计冒烟测试
 
 ### Android（10+）
 
-产物：`release/v1.0.5/拾遗错题本-1.0.5-android.apk`（versionCode 6，versionName 1.0.5，minSdk 29，targetSdk 34）。
+产物：`release/v1.0.6/拾遗错题本-1.0.6-android.apk`（versionCode 7，versionName 1.0.6，minSdk 29，targetSdk 34）。
 
 ```bash
 ANDROID_SDK_ROOT=/path/to/android-sdk JAVA_HOME=/path/to/jdk17 ./scripts/build-android.sh
@@ -302,7 +323,7 @@ ANDROID_SDK_ROOT=/path/to/android-sdk JAVA_HOME=/path/to/jdk17 ./scripts/build-a
 
 前置：JDK 17、Android SDK Platform 34、Build-Tools 34.0.0。脚本直接调用 `aapt2 / javac / d8 / zipalign / apksigner`，不依赖 Gradle 和 Android Studio。若未设置环境变量，脚本默认读取 `/tmp/android-setup/sdk` 与 `/tmp/android-setup/jdk/Contents/Home`。
 
-原生壳自带：本地 HTTP 服务（`127.0.0.1:47822`）承载 Web 资源、相机/相册选择、系统打印桥接、备份文件保存到「下载/拾遗」、AI 请求本地代理。APK 用项目内 `android/keys/shiyi-release.jks` 签名，更新时请保留该文件。
+原生壳自带：本地 HTTP 服务（`127.0.0.1:47822`）承载 Web 资源、相机/相册选择、系统打印桥接、备份文件保存到「下载/拾遗」、AI 请求本地代理，以及 1.0.6 新增的 APK 更新下载与系统安装器拉起（`ApkProvider`）。APK 用项目内 `android/keys/shiyi-release.jks` 签名，更新时请保留该文件。
 
 打印走系统打印服务；Android 端在打印对话框里选「另存为 PDF」。
 
@@ -349,6 +370,7 @@ ANDROID_SDK_ROOT=/path/to/android-sdk JAVA_HOME=/path/to/jdk17 ./scripts/build-a
 - 1.0.3：首次使用引导（六选三选科 + API Key 导引）与选科动态生效链路实测通过；macOS（CFBundleShortVersionString 1.0.3、ad-hoc 签名校验通过）、Windows（PE32+ x64、内置版本 1.0.3、ZIP UTF-8 文件名）、Android（versionCode 4 / versionName 1.0.3、v3 签名）三端 1.0.3 包校验通过。
 - 1.0.4：开篇口号动效、测试 Key 一键填入 DeepSeek 主模型 + 智谱 GLM-4V-Flash 识图并保存到设置、精简后的桌面侧栏 / 移动端「更多」面板实测通过；macOS（1.0.4、ad-hoc 签名通过）、Windows（PE32+ x64、`拾遗错题本-1.0.4.exe`、内置 1.0.4）、Android（versionCode 5 / versionName 1.0.4、v3 签名）全平台产物汇总至 `release/v1.0.4/` 并校验通过。
 - 1.0.5：自建 GLM-OCR 网关（nginx `/glmocr/parse` + Bearer Token + CORS）实测健康检查、401 鉴权、OPTIONS 预检与公网识别；成绩单测试图 8.3 秒返回两张完整表格；`parseExamTablesFromMarkdown` 解析分数/位次/分差/等级分/班级均分通过；浏览器实测设置页「测试识图」返回 `TEST 123`、DeepSeek `deepseek-flash` + 关闭思考「测试连接」返回正常；联网更新公告横幅与弹窗在浏览器实测显示、已读后不再重复；`node scripts/smoke.mjs` 新增 DeepSeek 思考强度参数、GLM-OCR Markdown/表格、成绩单解析、版本比较与公告过滤测试通过；`vite build` 通过。
+- 1.0.6：更新源改为自建服务器（`updates.json` 与 `/releases/latest/` 实测 200、CORS、Range 206、文件大小与 SHA-256 和本地一致）；服务器安装包目录只保留 1.0.6 四个包；`node scripts/smoke.mjs` 新增平台选包、更新按钮文案、桥接检测与 1.0.6 公告过滤测试通过；`vite build` 通过；macOS 更新替换脚本用临时假 `.app` 验证「旧目录 → 备份、新应用替换、打开新版本、清理临时目录」通过；Android APK 构建通过（versionCode 7 / versionName 1.0.6、v3 签名、含 `REQUEST_INSTALL_PACKAGES` 与 `ApkProvider`）；Windows ZIP 与 macOS DMG/ZIP 已生成。Windows 更新脚本与 Android 真机安装流程未在对应设备上实机验证。
 
 ## 已知边界
 
@@ -357,7 +379,9 @@ ANDROID_SDK_ROOT=/path/to/android-sdk JAVA_HOME=/path/to/jdk17 ./scripts/build-a
 - macOS 包为 Intel x64；Apple Silicon 需要 Rosetta，或按 arm64 重新打包。Windows 包为 x64 免安装版，未做代码签名，SmartScreen 可能提示“仍要运行”。
 - Android APK 最低 Android 10；未在真机 / 模拟器上完整走查 UI。若页面打不开，先确认 47822 端口未被其他应用占用。
 - 离线 OCR 对公式仍不稳定；GLM-OCR 识图需要自建服务（`221.204.237.61`）在线，当前走 HTTP + Bearer Token（未上 HTTPS），请勿用该通道传输敏感图片；服务不可用时自动提示，可在设置里切回 AI 视觉模型（需要自己的 Key 和网络）。
-- 联网更新推送依赖 `updates.json` 可达（jsDelivr 优先、自建服务器兜底）；完全离线或更新源被网络拦截时静默失败，不影响使用。
+- 联网更新与一键更新依赖自建服务器 `221.204.237.61` 的 `updates.json` 与 `/releases/latest/` 可达（HTTP，未上 HTTPS）；完全离线或更新源被拦截时自动检查静默失败，不影响使用。
+- 应用内一键更新：桌面端要求应用目录可写（放在只读目录 / 无权限位置会提示改用手动下载）；macOS 自动更新使用 ZIP 包（DMG 仅用于首次安装）；Android 首次需在系统设置中“允许安装未知应用”，之后会拉起系统安装界面由用户确认；Web 浏览器版只能下载安装包，无法自动安装。
+- 服务器采用 HTTP 明文提供更新清单与安装包，且未做安装包签名校验（macOS 为 ad-hoc 签名、Windows 未签名、Android 为自签名）；请仅在可信网络下使用，并避免在服务器上存放其他敏感内容。
 - 作文 OCR 对手写长文可能因视觉模型输出上限截断；建议分段识别或换用长输出模型。AI 升格只提供文本建议，不替代老师的最终判断。
 - 各平台数据独立存储；换端可用「设置 → 导出备份」JSON，或启用自建跨端同步。
 - 跨端同步需要一台在线的同步服务（通常就是你的 Mac）；同步不含删除操作，删除后用覆盖同步。

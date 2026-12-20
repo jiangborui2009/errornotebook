@@ -27,11 +27,19 @@ import { GLMOCR_DEFAULT_URL, cleanGlmOcrMarkdown, extractTables } from '../src/l
 import { parseExamTablesFromMarkdown } from '../src/lib/examOCR.js';
 import {
   APP_VERSION,
+  RELEASES_PAGE,
+  UPDATE_FEED_URLS,
   compareVersions,
   filterActiveNotices,
   isNewerVersion,
   parseUpdateFeed,
 } from '../src/lib/updates.js';
+import {
+  detectUpdateEnvironment,
+  selectInstallUrl,
+  updateActionHint,
+  updateActionLabel,
+} from '../src/lib/updater.js';
 import { latexToText } from '../src/lib/latex.js';
 import { mergeSnapshots } from '../src/lib/sync.js';
 import { validateImport } from '../src/lib/storage.js';
@@ -380,14 +388,41 @@ assert.equal(isNewerVersion('1.0.5', '1.0.5'), false);
 const feedRaw = JSON.parse(fs.readFileSync(new URL('../updates.json', import.meta.url), 'utf8'));
 const feed = parseUpdateFeed(feedRaw);
 assert.equal(feed.latest, APP_VERSION, 'updates.json 的 latest 应与 APP_VERSION 一致');
-assert.equal(feed.latest, '1.0.5');
+assert.equal(feed.latest, '1.0.6');
 assert.ok(feed.notes.length >= 3, '更新说明应至少 3 条');
-assert.ok(feed.downloads.macos && feed.downloads.windows && feed.downloads.android, '应包含三端下载地址');
-const notices = filterActiveNotices(feed.notices, { seen: [], version: '1.0.5', now: Date.parse('2026-12-20T00:00:00Z') });
-assert.equal(notices.length, 1, '1.0.5 用户应看到一次升级公告');
-assert.equal(filterActiveNotices(feed.notices, { seen: ['v1.0.5-upgrade'], version: '1.0.5', now: Date.parse('2026-12-20T00:00:00Z') }).length, 0, '读过的公告不应重复推送');
+assert.ok(feed.downloads.macos && feed.downloads.macosZip && feed.downloads.windows && feed.downloads.android, '应包含三端下载地址');
+assert.deepEqual(UPDATE_FEED_URLS, ['http://221.204.237.61/updates.json'], '1.0.6 更新源应只使用自建服务器');
+assert.equal(RELEASES_PAGE, 'http://221.204.237.61/releases/latest/');
+for (const key of ['macos', 'macosZip', 'windows', 'android']) {
+  assert.ok(feed.downloads[key].startsWith('http://221.204.237.61/releases/latest/'), `${key} 下载地址应指向自建服务器`);
+  assert.ok(feed.downloads[key].includes('1.0.6'), `${key} 下载地址应包含版本号`);
+}
+
+// 1.0.6 应用内更新：平台选择与按钮文案
+const envDesktopMac = { platform: 'macos', desktop: true, android: false, auto: true };
+const envWebMac = { platform: 'macos', desktop: false, android: false, auto: false };
+const envAndroid = { platform: 'android', desktop: false, android: true, auto: true };
+const envWin = { platform: 'windows', desktop: true, android: false, auto: true };
+assert.equal(selectInstallUrl(feed, envDesktopMac), feed.downloads.macosZip, 'macOS 桌面端自动更新应选 ZIP 包');
+assert.equal(selectInstallUrl(feed, envWebMac), feed.downloads.macos, 'macOS 网页端应下载 DMG 包');
+assert.equal(selectInstallUrl(feed, envWin), feed.downloads.windows);
+assert.equal(selectInstallUrl(feed, envAndroid), feed.downloads.android);
+assert.equal(selectInstallUrl(feed, { platform: 'web' }), '', '未知平台没有自动下载地址');
+assert.equal(updateActionLabel(envDesktopMac), '立即更新并重启');
+assert.equal(updateActionLabel(envAndroid), '立即下载并安装');
+assert.equal(updateActionLabel(envWebMac), '下载 macOS 安装包');
+assert.ok(updateActionHint(envDesktopMac).includes('重启'));
+assert.ok(updateActionHint(envAndroid).includes('系统安装界面'));
+assert.ok(updateActionHint(envWebMac).includes('手动'));
+const envNode = detectUpdateEnvironment(null);
+assert.equal(envNode.desktop, false, '无桌面桥接时不能自动更新');
+assert.equal(envNode.android, false, '无 Android 桥接时不能自动更新');
+
+const notices = filterActiveNotices(feed.notices, { seen: [], version: '1.0.6', now: Date.parse('2026-12-20T00:00:00Z') });
+assert.equal(notices.length, 1, '1.0.6 用户应看到一次升级公告');
+assert.equal(filterActiveNotices(feed.notices, { seen: ['v1.0.6-upgrade'], version: '1.0.6', now: Date.parse('2026-12-20T00:00:00Z') }).length, 0, '读过的公告不应重复推送');
 assert.equal(filterActiveNotices(feed.notices, { seen: [], version: '1.0.6', now: Date.parse('2027-07-01T00:00:00Z') }).length, 0, '过期公告不应推送');
-assert.equal(filterActiveNotices(feed.notices, { seen: [], version: '1.0.4', now: Date.parse('2026-12-20T00:00:00Z') }).length, 0, '低于 minVersion 不推送');
+assert.equal(filterActiveNotices(feed.notices, { seen: [], version: '1.0.5', now: Date.parse('2026-12-20T00:00:00Z') }).length, 0, '低于 minVersion 不推送');
 
 console.log('✓ smoke tests passed');
 console.log(`  questions=${questions.length} weak=${weak[0].name} score=${weak[0].score}`);
