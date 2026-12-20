@@ -190,7 +190,7 @@ public final class AssetServer {
             }
             connection = (HttpURLConnection) url.openConnection();
             connection.setConnectTimeout(20000);
-            connection.setReadTimeout(150000);
+            connection.setReadTimeout(240000);
             connection.setRequestMethod("POST");
             connection.setDoOutput(true);
             connection.setRequestProperty("Content-Type", contentType);

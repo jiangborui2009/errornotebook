@@ -4,7 +4,7 @@ import { Badge, Button, Field, IconButton, Modal, Stars } from './ui.jsx';
 import { DIFFICULTY, ERROR_TYPES, KNOWLEDGE, STAR_LABELS, SUBJECTS, classifyQuestion, knowledgeFor, subjectById } from '../data/taxonomy.js';
 import { compressImage, fileToImage, parseOCRText, recognizeImage } from '../lib/ocr.js';
 import { latexToText } from '../lib/latex.js';
-import { aiVisionModel, isVisionReady, ocrImageWithAI } from '../lib/ai.js';
+import { activeOcrEngine, aiVisionModel, ocrImageWithAI, recognizeWithGlmOcr } from '../lib/ai.js';
 import { uid } from '../lib/format.js';
 
 const blankForm = {
@@ -96,8 +96,12 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
     return () => document.removeEventListener('paste', onPaste);
   }, [open]);
 
-  const visionReady = isVisionReady(ai);
-  const visionModel = aiVisionModel(ai);
+  const ocrEngine = activeOcrEngine(ai);
+  const ocrReady = Boolean(ocrEngine);
+  const isGlmOcr = ocrEngine === 'glmocr';
+  const ocrLabel = isGlmOcr ? 'GLM-OCR' : 'AI 识图';
+  const visionReady = ocrReady;
+  const visionModel = isGlmOcr ? 'glm-ocr' : aiVisionModel(ai);
   const knowledgeList = KNOWLEDGE[form.subject] || [];
   const allowedSubjects = subjects && subjects.length ? subjects : SUBJECTS;
   const subjectChoices = form.subject && !allowedSubjects.some((s) => s.id === form.subject)
@@ -167,7 +171,7 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
     try {
       const image = await fileToImage(file);
       setAnswerImagePreview(image.dataUrl);
-      setAnswerStatus('原图已准备好，可 AI 识图、本地 OCR 或直接保存');
+      setAnswerStatus(`原图已准备好，可 ${ocrLabel}、本地 OCR 或直接保存`);
     } catch (error) {
       setAnswerStatus(error.message || '图片读取失败');
     }
@@ -188,20 +192,29 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
       analysis: prev.analysis.trim() ? prev.analysis : (parsed.analysis || fallback),
       wrongReason: prev.wrongReason.trim() ? prev.wrongReason : parsed.wrongReason,
     }));
-    setAnswerStatus(engine === 'ai' ? 'AI 识图完成，已填入答案与解析空白字段' : 'OCR 完成，已填入答案与解析空白字段');
+    setAnswerStatus(
+      engine === 'local'
+        ? 'OCR 完成，已填入答案与解析空白字段'
+        : `${engine === 'glmocr' ? 'GLM-OCR' : 'AI 识图'}完成，已填入答案与解析空白字段`,
+    );
   }
 
   async function runAnswerAI() {
-    if (!answerImagePreview || !visionReady || answerBusy) return;
+    if (!answerImagePreview || !ocrReady || answerBusy) return;
     setAnswerBusy(true);
-    setAnswerStatus('AI 正在识别答案/解析…');
+    setAnswerStatus(isGlmOcr ? 'GLM-OCR 正在识别答案/解析…' : 'AI 正在识别答案/解析…');
     try {
-      const result = await ocrImageWithAI(ai, answerImagePreview, {
-        instruction: '请识别图片中的答案、解析、错因内容。原样输出，并尽量按“答案：”“解析：”“我的答案：”“错因：”标题分行；不要解答、不要添加解释。',
-      });
-      applyAnswerText(result.content, 'ai');
+      if (isGlmOcr) {
+        const result = await recognizeWithGlmOcr(ai, answerImagePreview);
+        applyAnswerText(result.text, 'glmocr');
+      } else {
+        const result = await ocrImageWithAI(ai, answerImagePreview, {
+          instruction: '请识别图片中的答案、解析、错因内容。原样输出，并尽量按“答案：”“解析：”“我的答案：”“错因：”标题分行；不要解答、不要添加解释。',
+        });
+        applyAnswerText(result.content, 'ai');
+      }
     } catch (error) {
-      setAnswerStatus(error.message || 'AI 识图失败');
+      setAnswerStatus(error.message || '识图失败');
     } finally {
       setAnswerBusy(false);
     }
@@ -253,9 +266,9 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
       converted: hadLatex && text !== raw.trim(),
     });
     setNotice(
-      meta.engine === 'ai'
-        ? 'AI 识图完成，已填入空白字段；公式和符号请再核对一遍。'
-        : 'OCR 识别完成，已填入空白字段；请核对题干与公式。',
+      meta.engine === 'local'
+        ? 'OCR 识别完成，已填入空白字段；请核对题干与公式。'
+        : `${meta.engine === 'glmocr' ? 'GLM-OCR' : 'AI 识图'}完成，已填入空白字段；公式和符号请再核对一遍。`,
     );
     const auto = classifyQuestion(parsed.stem);
     if (auto && (!subjects || !subjects.length || subjects.some((s) => s.id === auto.subject))) {
@@ -290,29 +303,46 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
 
   async function runAIOcr() {
     if (!imagePreview) return;
-    if (!visionReady) {
+    if (!ocrReady) {
       setOcrState({
         ...BLANK_OCR,
         status: 'error',
-        engine: 'ai',
-        error: 'AI 识图还没有配置：请在设置里填写识图服务的 Base URL、API Key 和模型，推荐智谱 GLM-4V-Flash（免费）。',
+        engine: isGlmOcr ? 'glmocr' : 'ai',
+        error: isGlmOcr
+          ? 'GLM-OCR 还没有配置：请在「设置 → AI 大模型接入 → 识图模型」中填写服务地址和密钥。'
+          : 'AI 识图还没有配置：请在设置里填写识图服务的 Base URL、API Key 和模型。',
       });
       return;
     }
-    setOcrState({ ...BLANK_OCR, status: 'running', engine: 'ai', progress: 0.08, model: visionModel });
+    const engineName = isGlmOcr ? 'glmocr' : 'ai';
+    setOcrState({ ...BLANK_OCR, status: 'running', engine: engineName, progress: 0.08, model: visionModel });
     try {
-      const result = await ocrImageWithAI(ai, imagePreview, {
-        onProgress: (progress) => {
-          setOcrState((s) => (s.status === 'running' && s.engine === 'ai' ? { ...s, progress } : s));
-        },
-      });
-      applyRecognition(result.content, { engine: 'ai', model: result.model || visionModel });
+      let text = '';
+      let model = visionModel;
+      if (isGlmOcr) {
+        const result = await recognizeWithGlmOcr(ai, imagePreview, {
+          onProgress: (progress) => {
+            setOcrState((s) => (s.status === 'running' && s.engine === 'glmocr' ? { ...s, progress } : s));
+          },
+        });
+        text = result.text;
+        model = result.model || 'glm-ocr';
+      } else {
+        const result = await ocrImageWithAI(ai, imagePreview, {
+          onProgress: (progress) => {
+            setOcrState((s) => (s.status === 'running' && s.engine === 'ai' ? { ...s, progress } : s));
+          },
+        });
+        text = result.content;
+        model = result.model || visionModel;
+      }
+      applyRecognition(text, { engine: engineName, model });
     } catch (error) {
       setOcrState({
         ...BLANK_OCR,
         status: 'error',
-        engine: 'ai',
-        error: error.message || 'AI 识图失败',
+        engine: engineName,
+        error: error.message || '识图失败',
         model: visionModel,
       });
     }
@@ -510,7 +540,7 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
               <p>可拍照 OCR，也可直接手打；公式可用文字表达</p>
             </div>
             <div className="mode-switch" role="tablist" aria-label="题目录入方式">
-              <button type="button" className={questionMode === 'ai' ? 'is-active' : ''} onClick={() => setQuestionMode('ai')}>AI 识图</button>
+              <button type="button" className={questionMode === 'ai' ? 'is-active' : ''} onClick={() => setQuestionMode('ai')}>{ocrLabel}</button>
               <button type="button" className={questionMode === 'manual' ? 'is-active' : ''} onClick={() => setQuestionMode('manual')}>手动输入</button>
             </div>
           </div>
@@ -564,7 +594,7 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
             <div className="ocr-zone__side">
               {!imagePreview && (
                 <p className="ocr-hint">
-                  支持相册、拍照或 Ctrl/⌘+V 粘贴。原图会随错题保存；手动模式只存图不识别，AI 模式可把图发给识图模型。
+                  支持相册、拍照或 Ctrl/⌘+V 粘贴。原图会随错题保存；手动模式只存图不识别，识图模式会用 {ocrLabel} 识别文字。
                 </p>
               )}
               {imagePreview && (
@@ -577,10 +607,10 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
                           variant="primary"
                           icon="sparkles"
                           onClick={runAIOcr}
-                          loading={ocrState.status === 'running' && ocrState.engine === 'ai'}
-                          disabled={!visionReady}
+                          loading={ocrState.status === 'running' && (ocrState.engine === 'ai' || ocrState.engine === 'glmocr')}
+                          disabled={!ocrReady}
                         >
-                          AI 识图
+                          {ocrLabel}
                         </Button>
                         <Button
                           size="sm"
@@ -601,7 +631,7 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
                   {questionMode === 'ai' && !visionReady && (
                     <div className="ocr-ai-hint">
                       <Icon name="sparkles" size={14} />
-                      <span>AI 识图对公式更准，推荐智谱 GLM-4V-Flash（免费）。</span>
+                      <span>{isGlmOcr ? 'GLM-OCR 识图服务尚未就绪，请检查设置里的服务地址和密钥。' : 'AI 识图对公式更准，推荐智谱 GLM-4V-Flash（免费）。'}</span>
                       <button type="button" onClick={onOpenSettings}>去配置</button>
                     </div>
                   )}
@@ -615,32 +645,32 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
                       <small>首次加载语言包后，后续识别可离线使用。</small>
                     </div>
                   )}
-                  {questionMode === 'ai' && ocrState.status === 'running' && ocrState.engine === 'ai' && (
+                  {questionMode === 'ai' && ocrState.status === 'running' && (ocrState.engine === 'ai' || ocrState.engine === 'glmocr') && (
                     <div className="ocr-progress">
                       <div className="ocr-progress__head">
-                        <span>AI 正在识别题目</span>
+                        <span>{ocrState.engine === 'glmocr' ? 'GLM-OCR 正在识别题目' : 'AI 正在识别题目'}</span>
                         <span>请稍候</span>
                       </div>
                       <div className="ocr-progress__bar is-indeterminate"><span /></div>
-                      <small>视觉模型正在还原公式与排版，通常 5–20 秒。</small>
+                      <small>{ocrState.engine === 'glmocr' ? 'GLM-OCR 正在做版面分析与文字识别，通常 5–20 秒。' : '视觉模型正在还原公式与排版，通常 5–20 秒。'}</small>
                     </div>
                   )}
                   {questionMode === 'ai' && ocrState.status === 'done' && (
                     <div className="ocr-result">
                       <div className="ocr-result__head">
                         <Badge tone="success" icon="checkCircle">
-                          {ocrState.engine === 'ai' ? 'AI 识图完成' : '识别完成'}
+                          {ocrState.engine === 'ai' ? 'AI 识图完成' : ocrState.engine === 'glmocr' ? 'GLM-OCR 识别完成' : '识别完成'}
                         </Badge>
                         <span>
-                          {ocrState.engine === 'ai'
-                            ? `模型 ${ocrState.model || visionModel}`
-                            : `置信度 ${ocrState.confidence}%`}
+                          {ocrState.engine === 'local'
+                            ? `置信度 ${ocrState.confidence}%`
+                            : `模型 ${ocrState.model || visionModel}`}
                         </span>
                       </div>
                       <p>
-                        {ocrState.engine === 'ai'
-                          ? '已按标题拆分并填入下方空白字段，公式请再核对一遍。'
-                          : '已按“答案 / 解析 / 错因”标题自动拆分，填入下方空白字段。'}
+                        {ocrState.engine === 'local'
+                          ? '已按“答案 / 解析 / 错因”标题自动拆分，填入下方空白字段。'
+                          : '已按标题拆分并填入下方空白字段，公式请再核对一遍。'}
                       </p>
                       {ocrState.converted && (
                         <p className="ocr-converted">已将 LaTeX 公式转换为可读符号</p>
@@ -661,7 +691,7 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
                     <div className="inline-error">
                       <Icon name="alert" size={15} />
                       <span>{ocrState.error}</span>
-                      {ocrState.engine === 'ai' && !visionReady && (
+                      {ocrState.engine !== 'local' && !ocrReady && (
                         <button type="button" className="inline-error__link" onClick={onOpenSettings}>去设置</button>
                       )}
                     </div>
@@ -691,7 +721,7 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
               <p>错因比答案更重要，复盘和组卷会用到</p>
             </div>
             <div className="mode-switch" role="tablist" aria-label="答案录入方式">
-              <button type="button" className={answerMode === 'ai' ? 'is-active' : ''} onClick={() => setAnswerMode('ai')}>AI 识图</button>
+              <button type="button" className={answerMode === 'ai' ? 'is-active' : ''} onClick={() => setAnswerMode('ai')}>{ocrLabel}</button>
               <button type="button" className={answerMode === 'manual' ? 'is-active' : ''} onClick={() => setAnswerMode('manual')}>手动输入</button>
             </div>
           </div>
@@ -712,7 +742,7 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
             <div className="answer-image-body">
               <div className="answer-image-title">
                 <strong>答案 / 解析原图</strong>
-                <span>先点一下这里，再 Ctrl/⌘+V 粘贴；AI 识图只填答案、解析和错因，不改题干</span>
+                <span>先点一下这里，再 Ctrl/⌘+V 粘贴；识图只填答案、解析和错因，不改题干</span>
               </div>
               <div className="answer-image-actions">
                 <input
@@ -725,13 +755,13 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
                 <Button size="sm" variant="secondary" icon="image" onClick={() => answerFileRef.current?.click()}>上传</Button>
                 {answerMode === 'ai' && (
                   <>
-                    <Button size="sm" variant="secondary" icon="sparkles" onClick={runAnswerAI} loading={answerBusy} disabled={!answerImagePreview || !visionReady}>AI 识图</Button>
+                    <Button size="sm" variant="secondary" icon="sparkles" onClick={runAnswerAI} loading={answerBusy} disabled={!answerImagePreview || !ocrReady}>{ocrLabel}</Button>
                     <Button size="sm" variant="ghost" icon="scan" onClick={runAnswerLocal} loading={answerBusy} disabled={!answerImagePreview}>本地 OCR</Button>
                   </>
                 )}
                 {answerImagePreview && <Button size="sm" variant="ghost" onClick={() => { setAnswerImagePreview(''); setAnswerStatus(''); }}>移除</Button>}
                 {answerMode === 'manual' && <span className="answer-image-hint">手动模式：图片只作为原图保存，不做识别</span>}
-                {answerMode === 'ai' && !visionReady && <span className="answer-image-hint">AI 识图需先在设置里配置识图模型</span>}
+                {answerMode === 'ai' && !ocrReady && <span className="answer-image-hint">{isGlmOcr ? 'GLM-OCR 识图服务尚未就绪，请检查设置' : 'AI 识图需先在设置里配置识图模型'}</span>}
                 {answerMode === 'ai' && answerStatus && <span className="answer-image-status">{answerStatus}</span>}
               </div>
             </div>

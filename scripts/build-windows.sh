@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="1.0.4"
+VERSION="1.0.5"
 APP_NAME="拾遗错题本"
 EXE_NAME="${APP_NAME}-${VERSION}"
 
@@ -86,8 +86,9 @@ cat > "$APP_DIR/使用说明.txt" <<EOF
 EOF
 
 echo "[6/6] 生成 Windows ZIP"
-rm -f "release/拾遗错题本-${VERSION}-Windows-x64.zip"
-ZIP_OUT="release/拾遗错题本-${VERSION}-Windows-x64.zip"
+mkdir -p "release/v${VERSION}"
+rm -f "release/v${VERSION}/拾遗错题本-${VERSION}-Windows-x64.zip"
+ZIP_OUT="release/v${VERSION}/拾遗错题本-${VERSION}-Windows-x64.zip"
 PYTHON_BIN="${PYTHON_BIN:-$(command -v python3 || true)}"
 if [ -n "$PYTHON_BIN" ]; then
   # 用 Python zipfile 写入 UTF-8 文件名标记，避免 Windows 解压后中文文件名乱码
@@ -106,13 +107,11 @@ with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
             zf.write(full, os.path.relpath(full, base))
 PY
 else
-  ( cd release/windows && zip -r -q "../拾遗错题本-${VERSION}-Windows-x64.zip" "${APP_NAME}-win32-x64" -x "*.DS_Store" )
+  ( cd release/windows && zip -r -q "../v${VERSION}/拾遗错题本-${VERSION}-Windows-x64.zip" "${APP_NAME}-win32-x64" -x "*.DS_Store" )
 fi
 
-mkdir -p "v${VERSION}"
-cp "release/拾遗错题本-${VERSION}-Windows-x64.zip" "v${VERSION}/"
+# 清理打包中间目录，release/ 只保留成品与旧版归档
+rm -rf release/win release/windows
 
 echo "完成："
-echo "  $APP_DIR/${EXE_NAME}.exe"
-echo "  release/拾遗错题本-${VERSION}-Windows-x64.zip"
-echo "  v${VERSION}/拾遗错题本-${VERSION}-Windows-x64.zip"
+echo "  release/v${VERSION}/拾遗错题本-${VERSION}-Windows-x64.zip"

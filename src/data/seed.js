@@ -1,3 +1,5 @@
+import { GLMOCR_DEFAULT_TOKEN, GLMOCR_DEFAULT_URL } from '../lib/glmocr.js';
+
 const DAY = 24 * 60 * 60 * 1000;
 
 const at = (daysAgo, hour = 20, minute = 10) => {
@@ -456,7 +458,11 @@ export const DEFAULT_SETTINGS = {
     enabled: false,
     provider: 'deepseek',
     baseUrl: 'https://api.deepseek.com/v1',
-    model: 'deepseek-chat',
+    model: 'deepseek-flash',
+    thinkingLevel: 'low',
+    ocrProvider: 'glmocr',
+    glmocrUrl: GLMOCR_DEFAULT_URL,
+    glmocrToken: GLMOCR_DEFAULT_TOKEN,
     visionProvider: '',
     visionBaseUrl: '',
     visionModel: '',
@@ -471,6 +477,10 @@ export const DEFAULT_SETTINGS = {
       paper: false,
       report: false,
     },
+  },
+  updates: {
+    autoCheck: true,
+    feedUrl: '',
   },
   paper: {
     title: '高三错题重组卷',

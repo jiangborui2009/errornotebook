@@ -314,7 +314,7 @@ export default function Onboarding({ open, settings, onSubmit }) {
             <div className={`testkey-card ${testKeyActive ? 'is-applied' : ''}`}>
               <div className="testkey-card__body">
                 <strong><Icon name="sparkles" size={15} /> 没有 API Key？点一下用测试 Key 体验</strong>
-                <p>会自动填入 DeepSeek 主模型 Key 和智谱 GLM-4V-Flash 识图 Key，两栏都会填好，可直接点「测试连接」或「完成并启用 AI」。测试 Key 是公用额度，可能限流或失效，长期使用建议换成自己的 Key。</p>
+                <p>会自动填入 DeepSeek 主模型 Key（deepseek-flash）并打开 AI 开关；识图默认使用自建 GLM-OCR，无需额外 Key。可直接点「测试连接」或「完成并启用 AI」。测试 Key 是公用额度，可能限流或失效，长期使用建议换成自己的 Key。</p>
               </div>
               <Button
                 size="sm"
@@ -386,15 +386,20 @@ export default function Onboarding({ open, settings, onSubmit }) {
                   <div className={`onboarding-vision-line ${visionConfigured ? 'is-ready' : ''}`}>
                     <span className="onboarding-vision-line__icon"><Icon name="scan" size={15} /></span>
                     <div>
-                      <strong>识图模型（AI 识图）</strong>
-                      {visionConfigured ? (
+                      <strong>识图模型（默认 GLM-OCR）</strong>
+                      {testKeyActive ? (
+                        <p>
+                          GLM-OCR · 自建服务器
+                          <em>已就绪（无需额外 Key）</em>
+                        </p>
+                      ) : visionConfigured ? (
                         <p>
                           智谱 GLM · {vision.visionModel}
-                          <em>已填入{testKeyActive ? '测试 ' : ''}Key</em>
+                          <em>已填入 Key</em>
                           <code>{maskKey(vision.visionApiKey)}</code>
                         </p>
                       ) : (
-                        <p>未配置；可点上方「使用测试 Key」自动填入，或完成引导后到设置里配置。</p>
+                        <p>默认使用自建 GLM-OCR，无需额外配置；也可以填入智谱 GLM-4V-Flash 作为备用视觉模型。</p>
                       )}
                     </div>
                   </div>
@@ -423,7 +428,7 @@ export default function Onboarding({ open, settings, onSubmit }) {
 
                 <div className="onboarding-vision-tip">
                   <Icon name="sparkles" size={15} />
-                  <p>使用测试 Key 会同时配好智谱 GLM-4V-Flash 识图；用自己的 Key 时，可完成引导后到「设置 → AI 大模型接入 → 识图模型」单独配置识图 Key。</p>
+                  <p>使用测试 Key 即可直接使用自建 GLM-OCR 识图（无需额外 Key）；也可以到「设置 → AI 大模型接入 → 识图模型」切换为智谱 GLM-4V-Flash 等 AI 视觉模型。</p>
                 </div>
               </div>
             </div>

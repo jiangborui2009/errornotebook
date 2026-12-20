@@ -46,8 +46,8 @@ mkdir -p android/build/classes android/build/dex
   -A android/assets \
   --min-sdk-version 29 \
   --target-sdk-version 34 \
-  --version-code 5 \
-  --version-name 1.0.4 \
+  --version-code 6 \
+  --version-name 1.0.5 \
   android/build/res.zip
 
 echo "[4/6] 编译 Java 并生成 dex"
@@ -60,7 +60,7 @@ javac -source 8 -target 8 -Xlint:-options \
 "$BUILD_TOOLS/zipalign" -f -p 4 android/build/app-unsigned.apk android/build/app-aligned.apk
 
 echo "[5/6] 签名 APK"
-mkdir -p android/keys release
+mkdir -p android/keys "release/v1.0.5"
 KEYSTORE=android/keys/shiyi-release.jks
 if [ ! -f "$KEYSTORE" ]; then
   keytool -genkeypair -v -keystore "$KEYSTORE" -alias shiyi \
@@ -75,13 +75,10 @@ fi
   --v1-signing-enabled true \
   --v2-signing-enabled true \
   --v3-signing-enabled true \
-  --out "release/拾遗错题本-1.0.4-android.apk" \
+  --out "release/v1.0.5/拾遗错题本-1.0.5-android.apk" \
   android/build/app-aligned.apk
 
 echo "[6/6] 校验 APK"
-"$BUILD_TOOLS/apksigner" verify --verbose "release/拾遗错题本-1.0.4-android.apk"
-"$BUILD_TOOLS/aapt2" dump badging "release/拾遗错题本-1.0.4-android.apk" | head -6
-mkdir -p v1.0.4
-cp "release/拾遗错题本-1.0.4-android.apk" v1.0.4/
-echo "完成：release/拾遗错题本-1.0.4-android.apk"
-echo "      v1.0.4/拾遗错题本-1.0.4-android.apk"
+"$BUILD_TOOLS/apksigner" verify --verbose "release/v1.0.5/拾遗错题本-1.0.5-android.apk"
+"$BUILD_TOOLS/aapt2" dump badging "release/v1.0.5/拾遗错题本-1.0.5-android.apk" | head -6
+echo "完成：release/v1.0.5/拾遗错题本-1.0.5-android.apk"

@@ -1,5 +1,6 @@
 node_modules/
 .runtime/
+.workbuddy/
 .DS_Store
 *.log
 .pnpm-store/
@@ -10,4 +11,3 @@ android/assets/
 android/keys/
 build/
 sync-server/data/
-/v[0-9]*/

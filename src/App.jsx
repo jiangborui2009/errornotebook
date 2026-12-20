@@ -15,6 +15,7 @@ import EntryModal from './components/EntryModal.jsx';
 import QuestionDrawer from './components/QuestionDrawer.jsx';
 import AIModal from './components/AIModal.jsx';
 import Onboarding from './components/Onboarding.jsx';
+import { UpdateBanner, UpdateModal } from './components/UpdateNotice.jsx';
 import PaperDocument from './components/PaperDocument.jsx';
 import {
   createEmptyDB,
@@ -28,6 +29,7 @@ import { dueQuestions, nextReviewDate, subjectStats } from './lib/stats.js';
 import { daysToExam, formatDate, uid } from './lib/format.js';
 import { aiStatus, isAIReady } from './lib/ai.js';
 import { mergeSnapshots, syncNow } from './lib/sync.js';
+import { APP_VERSION, checkForUpdates, loadUpdateMemory, saveUpdateMemory } from './lib/updates.js';
 import { activeSubjectsFor, normalizeElectives } from './data/taxonomy.js';
 
 const PRIMARY_NAV = [
@@ -80,6 +82,11 @@ export default function App() {
   const [analysisPreset, setAnalysisPreset] = useState(null);
   const [reviewFocus, setReviewFocus] = useState(null);
   const [reviewKey, setReviewKey] = useState(0);
+  const [updateState, setUpdateState] = useState({ checking: false, info: null, error: '', checkedAt: '' });
+  const [updateModal, setUpdateModal] = useState(null);
+  const [dismissedUpdate, setDismissedUpdate] = useState(() => loadUpdateMemory().dismissedUpdate || '');
+  const [seenNotices, setSeenNotices] = useState(() => loadUpdateMemory().seenNotices || []);
+  const updateCheckStarted = useRef(false);
   const storageErrorShown = React.useRef(false);
 
   const questions = db.questions;
@@ -174,6 +181,71 @@ export default function App() {
 
   function showToast(message) {
     setToast(typeof message === 'string' ? { type: 'success', message } : { ...message, id: Date.now() });
+  }
+
+  function pushSystemNotice(title, body = '') {
+    try {
+      if (window.shiyiDesktop?.notify) {
+        window.shiyiDesktop.notify(title, body);
+        return;
+      }
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && document.hidden) {
+        new Notification(title, { body });
+      }
+    } catch {
+      // 系统通知失败不影响页面内横幅
+    }
+  }
+
+  async function runUpdateCheck({ manual = false } = {}) {
+    setUpdateState((prev) => ({ ...prev, checking: true, error: '' }));
+    try {
+      const result = await checkForUpdates({ currentVersion: APP_VERSION });
+      saveUpdateMemory({ lastCheckAt: Date.now() });
+      setUpdateState({ checking: false, info: result, error: '', checkedAt: result.checkedAt });
+      if (manual) {
+        if (result.hasUpdate) {
+          showToast({ type: 'info', message: `发现新版本 v${result.feed.latest}，已在顶部横幅提示` });
+        } else {
+          showToast({ type: 'success', message: `已是最新版本 v${APP_VERSION}` });
+        }
+      } else if (result.hasUpdate || result.notices.length > 0) {
+        const firstNotice = result.notices[0];
+        if (result.hasUpdate) {
+          pushSystemNotice(`拾遗错题本 v${result.feed.latest} 可用`, result.feed.notes?.[0] || '点击查看更新内容');
+        } else if (firstNotice) {
+          pushSystemNotice(firstNotice.title, firstNotice.body || '');
+        }
+      }
+      return result;
+    } catch (error) {
+      const message = error?.message || '检查更新失败';
+      setUpdateState((prev) => ({ ...prev, checking: false, error: message }));
+      if (manual) showToast({ type: 'error', message });
+      return null;
+    }
+  }
+
+  function dismissUpdate() {
+    const latest = updateState.info?.feed?.latest;
+    if (!latest) return;
+    setDismissedUpdate(latest);
+    saveUpdateMemory({ dismissedUpdate: latest });
+  }
+
+  function dismissNotice(notice) {
+    if (!notice?.id) return;
+    setSeenNotices((prev) => {
+      const next = Array.from(new Set([...prev, notice.id]));
+      saveUpdateMemory({ seenNotices: next });
+      return next;
+    });
+  }
+
+  function openNoticeModal(notice) {
+    if (!notice) return;
+    setUpdateModal({ type: 'notice', notice });
+    dismissNotice(notice);
   }
 
   function navigate(next, payload) {
@@ -595,6 +667,18 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [ready, loadError]);
 
+  useEffect(() => {
+    if (!ready || loadError) return undefined;
+    if (updateCheckStarted.current) return undefined;
+    if (settings.updates?.autoCheck === false) return undefined;
+    updateCheckStarted.current = true;
+    const timer = setTimeout(() => {
+      runUpdateCheck({ manual: false });
+    }, 1200);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, loadError, settings.updates?.autoCheck]);
+
   if (!ready || loadError) {
     return (
       <div className="app-boot">
@@ -724,6 +808,26 @@ export default function App() {
       </div>
 
       <main className={`main ${isPaper ? 'main--paper' : ''}`}>
+        {!isPaper && (
+          <UpdateBanner
+            update={updateState.info?.hasUpdate && dismissedUpdate !== updateState.info.feed.latest ? updateState.info.feed : null}
+            notice={
+              updateState.info?.hasUpdate && dismissedUpdate !== updateState.info.feed.latest
+                ? null
+                : updateState.info?.notices?.find((n) => !seenNotices.includes(n.id)) || null
+            }
+            onOpenUpdate={() => setUpdateModal({ type: 'update' })}
+            onOpenNotice={() => {
+              const notice = updateState.info?.notices?.find((n) => !seenNotices.includes(n.id));
+              openNoticeModal(notice);
+            }}
+            onDismissUpdate={dismissUpdate}
+            onDismissNotice={() => {
+              const notice = updateState.info?.notices?.find((n) => !seenNotices.includes(n.id));
+              dismissNotice(notice);
+            }}
+          />
+        )}
         {activeRoute === 'dashboard' && (
           <Dashboard
             questions={questions}
@@ -828,6 +932,9 @@ export default function App() {
             onClearPaper={clearPaper}
             onSync={handleSync}
             onToast={showToast}
+            appVersion={APP_VERSION}
+            updateState={updateState}
+            onCheckUpdate={() => runUpdateCheck({ manual: true })}
           />
         )}
       </main>
@@ -958,6 +1065,13 @@ export default function App() {
         open={ready && !loadError && settings.onboarding && questions.length === 0}
         settings={settings}
         onSubmit={completeOnboarding}
+      />
+
+      <UpdateModal
+        open={Boolean(updateModal)}
+        update={updateModal?.type === 'update' ? updateState.info?.feed || null : null}
+        notice={updateModal?.type === 'notice' ? updateModal.notice : null}
+        onClose={() => setUpdateModal(null)}
       />
 
       <Toast toast={toast} onClose={() => setToast(null)} />

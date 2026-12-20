@@ -253,14 +253,14 @@ export function buildAIContext(questions, settings, exams = [], examPlan = []) {
   const errors = errorTypeStats(questions);
   const recent = [...questions]
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
-    .slice(0, 8)
+    .slice(0, 6)
     .map((q) => ({
       subject: subjectName(q.subject),
       knowledge: q.knowledgeName || q.knowledge,
       difficulty: q.difficulty,
       stars: q.stars,
       mistakeType: q.mistakeType,
-      stem: q.stem.slice(0, 120),
+      stem: q.stem.slice(0, 100),
     }));
   const today = startOfDay(new Date()).getTime();
   const numberOrNull = (value) => {
@@ -276,7 +276,7 @@ export function buildAIContext(questions, settings, exams = [], examPlan = []) {
   });
   const examHistory = [...(exams || [])]
     .sort((a, b) => String(b.date || b.createdAt || '').localeCompare(String(a.date || a.createdAt || '')))
-    .slice(0, 24)
+    .slice(0, 10)
     .map((exam) => {
       const subjectScores = {};
       SUBJECTS.forEach((subject) => {

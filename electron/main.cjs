@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell, dialog, ipcMain } = require('electron');
+const { app, BrowserWindow, shell, dialog, ipcMain, Notification } = require('electron');
 const http = require('http');
 const https = require('https');
 const fs = require('fs');
@@ -76,7 +76,7 @@ function handleProxy(req, res) {
         proxyRes.pipe(res);
       },
     );
-    proxyReq.setTimeout(120000, () => proxyReq.destroy(new Error('请求超时')));
+    proxyReq.setTimeout(240000, () => proxyReq.destroy(new Error('请求超时')));
     proxyReq.on('error', (error) => {
       if (!res.headersSent) {
         res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -154,7 +154,7 @@ function createWindow() {
   });
 
   win.once('ready-to-show', () => win.show());
-  win.webContents.setUserAgent(win.webContents.getUserAgent() + ' ShiyiDesktop/1.0');
+  win.webContents.setUserAgent(win.webContents.getUserAgent() + ' ShiyiDesktop/1.0.5');
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) shell.openExternal(url);
     return { action: 'deny' };
@@ -179,7 +179,19 @@ ipcMain.on('shiyi-print', (event) => {
   });
 });
 
+ipcMain.on('shiyi-notify', (event, payload) => {
+  try {
+    if (!Notification.isSupported()) return;
+    const title = String(payload && payload.title ? payload.title : '拾遗错题本').slice(0, 120);
+    const body = String(payload && payload.body ? payload.body : '').slice(0, 400);
+    new Notification({ title, body }).show();
+  } catch (error) {
+    console.warn('系统通知发送失败：' + (error && error.message ? error.message : error));
+  }
+});
+
 app.setName('拾遗错题本');
+app.setAppUserModelId('com.shiyi.wrongbook');
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {

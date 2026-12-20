@@ -3,7 +3,7 @@ import Icon from './Icon.jsx';
 import Markdown from './Markdown.jsx';
 import { Badge, Button, Field, IconButton, Modal } from './ui.jsx';
 import { compressImage, fileToImage, recognizeImage } from '../lib/ocr.js';
-import { isAIReady, isVisionReady, ocrEssayImage, optimizeEssay } from '../lib/ai.js';
+import { activeOcrEngine, isAIReady, ocrEssayImage, optimizeEssay, recognizeWithGlmOcr } from '../lib/ai.js';
 import { countEssayChars, ESSAY_DURATION_PRESETS } from '../lib/essay.js';
 import { formatDate, uid } from '../lib/format.js';
 
@@ -62,7 +62,10 @@ export default function EssayModal({ open, initial, onClose, onSave, ai, onOpenS
   const promptFileRef = useRef(null);
   const bodyFileRef = useRef(null);
   const pasteTargetRef = useRef('prompt');
-  const visionReady = isVisionReady(ai);
+  const ocrEngine = activeOcrEngine(ai);
+  const ocrReady = Boolean(ocrEngine);
+  const isGlmOcr = ocrEngine === 'glmocr';
+  const ocrLabel = isGlmOcr ? 'GLM-OCR' : 'AI 识图';
   const aiReady = isAIReady(ai);
   const wordCount = useMemo(() => countEssayChars(form.body), [form.body]);
 
@@ -125,10 +128,10 @@ export default function EssayModal({ open, initial, onClose, onSave, ai, onOpenS
       const image = await fileToImage(file);
       if (kind === 'prompt') {
         setField('promptImage', image.dataUrl);
-        setPromptStatus('题目原图已准备好，可 AI 识图、本地 OCR 或直接保存');
+        setPromptStatus(`题目原图已准备好，可 ${ocrLabel}、本地 OCR 或直接保存`);
       } else {
         setField('bodyImage', image.dataUrl);
-        setBodyStatus('作文原图已准备好，可 AI 识图、本地 OCR 或直接保存');
+        setBodyStatus(`作文原图已准备好，可 ${ocrLabel}、本地 OCR 或直接保存`);
       }
     } catch (error) {
       if (kind === 'prompt') setPromptStatus(error.message || '图片读取失败');
@@ -145,9 +148,10 @@ export default function EssayModal({ open, initial, onClose, onSave, ai, onOpenS
       ...prev,
       [field]: prev[field].trim() ? prev[field] : text,
     }));
+    const engineLabel = engine === 'glmocr' ? 'GLM-OCR' : engine === 'ai' ? 'AI 识图' : '本地 OCR';
     const status = hadContent
-      ? `${engine === 'ai' ? 'AI 识图' : '本地 OCR'}完成；${kind === 'prompt' ? '题目' : '正文'}已有内容，未覆盖`
-      : `${engine === 'ai' ? 'AI 识图' : '本地 OCR'}完成，已填入空白${kind === 'prompt' ? '题目' : '正文'}`;
+      ? `${engineLabel}完成；${kind === 'prompt' ? '题目' : '正文'}已有内容，未覆盖`
+      : `${engineLabel}完成，已填入空白${kind === 'prompt' ? '题目' : '正文'}`;
     if (kind === 'prompt') setPromptStatus(status);
     else setBodyStatus(status);
   }
@@ -156,15 +160,21 @@ export default function EssayModal({ open, initial, onClose, onSave, ai, onOpenS
     const image = kind === 'prompt' ? form.promptImage : form.bodyImage;
     if (!image) return;
     const busy = kind === 'prompt' ? promptBusy : bodyBusy;
-    if (busy || (engine === 'ai' && !visionReady)) return;
+    if (busy || (engine === 'ai' && !ocrReady)) return;
     const setBusy = kind === 'prompt' ? setPromptBusy : setBodyBusy;
     const setStatus = kind === 'prompt' ? setPromptStatus : setBodyStatus;
     setBusy(true);
-    setStatus(engine === 'ai' ? (kind === 'prompt' ? 'AI 正在识别题目…' : 'AI 正在识别作文正文…') : '正在本地识别…');
+    const smartLabel = isGlmOcr ? 'GLM-OCR' : 'AI';
+    setStatus(engine === 'ai' ? (kind === 'prompt' ? `${smartLabel} 正在识别题目…` : `${smartLabel} 正在识别作文正文…`) : '正在本地识别…');
     try {
       if (engine === 'ai') {
-        const text = await ocrEssayImage(ai, image, kind);
-        applyOCR(kind, text, 'ai');
+        if (isGlmOcr) {
+          const result = await recognizeWithGlmOcr(ai, image);
+          applyOCR(kind, result.text, 'glmocr');
+        } else {
+          const text = await ocrEssayImage(ai, image, kind);
+          applyOCR(kind, text, 'ai');
+        }
       } else {
         const result = await recognizeImage(
           image,
@@ -279,7 +289,7 @@ export default function EssayModal({ open, initial, onClose, onSave, ai, onOpenS
               <p>作文题目可拍照 / 粘贴识别，也可以直接手打</p>
             </div>
             <div className="mode-switch" role="tablist" aria-label="作文题目录入方式">
-              <button type="button" className={promptMode === 'ai' ? 'is-active' : ''} onClick={() => setPromptMode('ai')}>AI 识图</button>
+              <button type="button" className={promptMode === 'ai' ? 'is-active' : ''} onClick={() => setPromptMode('ai')}>{ocrLabel}</button>
               <button type="button" className={promptMode === 'manual' ? 'is-active' : ''} onClick={() => setPromptMode('manual')}>手动输入</button>
             </div>
           </div>
@@ -325,17 +335,17 @@ export default function EssayModal({ open, initial, onClose, onSave, ai, onOpenS
                   <div className="ocr-actions">
                     {promptMode === 'ai' && (
                       <>
-                        <Button size="sm" variant="primary" icon="sparkles" onClick={() => runOCR('prompt', 'ai')} loading={promptBusy} disabled={!visionReady}>AI 识图</Button>
+                        <Button size="sm" variant="primary" icon="sparkles" onClick={() => runOCR('prompt', 'ai')} loading={promptBusy} disabled={!ocrReady}>{ocrLabel}</Button>
                         <Button size="sm" variant="secondary" icon="scan" onClick={() => runOCR('prompt', 'local')} loading={promptBusy}>本地 OCR</Button>
                       </>
                     )}
                     <Button size="sm" variant="ghost" icon="image" onClick={() => promptFileRef.current?.click()}>换图</Button>
                   </div>
                   {promptMode === 'manual' && <p className="ocr-hint">手动模式：图片只作为题目原图保存，不做识别。</p>}
-                  {promptMode === 'ai' && !visionReady && (
+                  {promptMode === 'ai' && !ocrReady && (
                     <div className="ocr-ai-hint">
                       <Icon name="sparkles" size={14} />
-                      <span>AI 识图需先配置识图模型，推荐智谱 GLM-4V-Flash。</span>
+                      <span>{isGlmOcr ? 'GLM-OCR 识图服务尚未就绪，请检查设置里的服务地址和密钥。' : 'AI 识图需先配置识图模型，推荐智谱 GLM-4V-Flash。'}</span>
                       <button type="button" onClick={onOpenSettings}>去配置</button>
                     </div>
                   )}
@@ -350,7 +360,7 @@ export default function EssayModal({ open, initial, onClose, onSave, ai, onOpenS
               rows={3}
               value={form.title}
               onChange={(e) => setField('title', e.target.value)}
-              placeholder="输入作文题目、材料或写作要求；AI 识图后可在这里二次编辑。"
+              placeholder="输入作文题目、材料或写作要求；识图后可在这里二次编辑。"
             />
           </Field>
           <div className="entry-grid entry-grid--two essay-meta-grid">
@@ -388,7 +398,7 @@ export default function EssayModal({ open, initial, onClose, onSave, ai, onOpenS
               <p>手写作文可拍照 OCR，也可以直接粘贴文字</p>
             </div>
             <div className="mode-switch" role="tablist" aria-label="作文正文录入方式">
-              <button type="button" className={bodyMode === 'ai' ? 'is-active' : ''} onClick={() => setBodyMode('ai')}>AI 识图</button>
+              <button type="button" className={bodyMode === 'ai' ? 'is-active' : ''} onClick={() => setBodyMode('ai')}>{ocrLabel}</button>
               <button type="button" className={bodyMode === 'manual' ? 'is-active' : ''} onClick={() => setBodyMode('manual')}>手动输入</button>
             </div>
           </div>
@@ -434,17 +444,17 @@ export default function EssayModal({ open, initial, onClose, onSave, ai, onOpenS
                   <div className="ocr-actions">
                     {bodyMode === 'ai' && (
                       <>
-                        <Button size="sm" variant="primary" icon="sparkles" onClick={() => runOCR('body', 'ai')} loading={bodyBusy} disabled={!visionReady}>AI 识图</Button>
+                        <Button size="sm" variant="primary" icon="sparkles" onClick={() => runOCR('body', 'ai')} loading={bodyBusy} disabled={!ocrReady}>{ocrLabel}</Button>
                         <Button size="sm" variant="secondary" icon="scan" onClick={() => runOCR('body', 'local')} loading={bodyBusy}>本地 OCR</Button>
                       </>
                     )}
                     <Button size="sm" variant="ghost" icon="image" onClick={() => bodyFileRef.current?.click()}>换图</Button>
                   </div>
                   {bodyMode === 'manual' && <p className="ocr-hint">手动模式：图片只作为作文原图保存，不做识别。</p>}
-                  {bodyMode === 'ai' && !visionReady && (
+                  {bodyMode === 'ai' && !ocrReady && (
                     <div className="ocr-ai-hint">
                       <Icon name="sparkles" size={14} />
-                      <span>AI 识图需先配置识图模型，长作文建议用输出上限更高的视觉模型。</span>
+                      <span>{isGlmOcr ? 'GLM-OCR 识图服务尚未就绪，请检查设置里的服务地址和密钥。' : 'AI 识图需先配置识图模型，长作文建议用输出上限更高的视觉模型。'}</span>
                       <button type="button" onClick={onOpenSettings}>去配置</button>
                     </div>
                   )}

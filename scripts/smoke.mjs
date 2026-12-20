@@ -12,7 +12,26 @@ import {
 } from '../src/lib/stats.js';
 import { classifyQuestion, activeSubjectsFor, normalizeElectives, DEFAULT_ELECTIVES, SUBJECTS } from '../src/data/taxonomy.js';
 import { examSubjectsFor } from '../src/data/exams.js';
-import { aiVisionConfig, isVisionReady, maxTokensFor } from '../src/lib/ai.js';
+import fs from 'node:fs';
+import {
+  AI_PROVIDERS,
+  activeOcrEngine,
+  aiVisionConfig,
+  buildThinkingPayload,
+  fillTestAIKeys,
+  isGlmOcrReady,
+  isVisionReady,
+  maxTokensFor,
+} from '../src/lib/ai.js';
+import { GLMOCR_DEFAULT_URL, cleanGlmOcrMarkdown, extractTables } from '../src/lib/glmocr.js';
+import { parseExamTablesFromMarkdown } from '../src/lib/examOCR.js';
+import {
+  APP_VERSION,
+  compareVersions,
+  filterActiveNotices,
+  isNewerVersion,
+  parseUpdateFeed,
+} from '../src/lib/updates.js';
 import { latexToText } from '../src/lib/latex.js';
 import { mergeSnapshots } from '../src/lib/sync.js';
 import { validateImport } from '../src/lib/storage.js';
@@ -271,6 +290,104 @@ const essaySyncMerged = mergeSnapshots(
   { questions: [], paperIds: [], essays: [{ ...essayFixture, id: 'e_remote', title: '远程作文', updatedAt: '2026-11-13T00:00:00.000Z' }] },
 );
 assert.equal(essaySyncMerged.essays.length, 2, '同步应合并作文');
+
+
+// ===== 1.0.5：GLM-OCR、思考强度、更新推送 =====
+assert.equal(AI_PROVIDERS.find((p) => p.id === 'deepseek').model, 'deepseek-flash', 'DeepSeek 默认模型应升级为 deepseek-flash');
+assert.deepEqual(
+  buildThinkingPayload({ provider: 'deepseek', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-flash' }, 'low'),
+  { thinking: { type: 'enabled' }, reasoning_effort: 'low' },
+  'DeepSeek 低思考应显式传 thinking + reasoning_effort=low',
+);
+assert.deepEqual(
+  buildThinkingPayload({ provider: 'deepseek', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-flash' }, 'off'),
+  { thinking: { type: 'disabled' } },
+  'DeepSeek 关闭思考应传 thinking disabled',
+);
+assert.deepEqual(
+  buildThinkingPayload({ provider: 'zhipu', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4-flash' }, 'low'),
+  {},
+  '非 DeepSeek 服务商不应额外传思考字段',
+);
+assert.equal(buildThinkingPayload({ provider: 'openai', baseUrl: 'https://api.openai.com/v1', model: 'gpt-5-mini' }, 'off').reasoning_effort, 'minimal', 'gpt-5 关闭思考映射 minimal');
+
+const filled = fillTestAIKeys({});
+assert.equal(filled.enabled, true);
+assert.equal(filled.model, 'deepseek-flash', '测试 Key 主模型应为 deepseek-flash');
+assert.equal(filled.ocrProvider, 'glmocr', '测试 Key 应默认走 GLM-OCR');
+assert.equal(filled.glmocrUrl, GLMOCR_DEFAULT_URL);
+assert.equal(filled.thinkingLevel, 'low', '测试 Key 应默认低思考');
+const ocrAi = { enabled: true, provider: 'deepseek', baseUrl: 'https://api.deepseek.com/v1', apiKey: 'k', model: 'deepseek-flash', ocrProvider: 'glmocr', glmocrUrl: GLMOCR_DEFAULT_URL, glmocrToken: 't' };
+assert.equal(isGlmOcrReady(ocrAi), true, 'GLM-OCR 配置齐全应就绪');
+assert.equal(activeOcrEngine(ocrAi), 'glmocr', '默认识图引擎应为 GLM-OCR');
+assert.equal(activeOcrEngine({ ...ocrAi, ocrProvider: 'vision', visionProvider: 'zhipu', visionBaseUrl: 'https://open.bigmodel.cn/api/paas/v4', visionApiKey: 'k', visionModel: 'glm-4v-flash' }), 'vision', '切到 AI 视觉模型应生效');
+assert.equal(activeOcrEngine({ ...ocrAi, enabled: false }), '', 'AI 关闭时识图不可用');
+assert.equal(db.settings.ai.ocrProvider, 'glmocr', '新用户默认识图引擎应为 GLM-OCR');
+assert.equal(db.settings.ai.thinkingLevel, 'low', '新用户默认思考强度为低');
+assert.equal(db.settings.updates.autoCheck, true, '新用户默认开启自动检查更新');
+
+const cleaned = cleanGlmOcrMarkdown('## 题目\n**已知** x^2 &amp; y\n<table border="1"><tr><td>A</td><td>B</td></tr><tr><td>1</td><td>2</td></tr></table>');
+assert.ok(cleaned.includes('题目'), '应去掉 Markdown 标题井号');
+assert.ok(cleaned.includes('已知 x^2 & y'), '应去掉加粗并解码 HTML 实体');
+assert.ok(cleaned.includes('A | B') && cleaned.includes('1 | 2'), 'HTML 表格应转成可读的行');
+
+const examMarkdown = `# 2027届高三上学期期中考试
+
+姓名：测试同学
+
+考试日期：2026-11-18
+
+我的成绩
+
+<table border="1"><tr><td>科目</td><td>分数</td><td>区位次</td><td>校位次</td><td>班位次</td><td>教学班位次</td><td>一本分差</td><td>本科分差</td></tr><tr><td>语文</td><td>112.5</td><td>1200</td><td>356</td><td>45</td><td>12</td><td>8</td><td>52</td></tr><tr><td>数学</td><td>128</td><td>800</td><td>210</td><td>28</td><td>8</td><td>23</td><td>68</td></tr><tr><td>总分</td><td>240.5</td><td>700</td><td>180</td><td>20</td><td>5</td><td>73</td><td>312</td></tr></table>
+
+班级信息
+
+<table border="1"><tr><td>科目</td><td>行政班平均分</td><td>行政班最高分</td><td>教学班平均分</td><td>教学班最高分</td></tr><tr><td>语文</td><td>98.5</td><td>128</td><td>105.2</td><td>130</td></tr><tr><td>数学</td><td>102.3</td><td>140</td><td>110.6</td><td>142</td></tr></table>`;
+assert.equal(extractTables(examMarkdown).length, 2, '应提取出成绩单的两张表');
+const examParsed = parseExamTablesFromMarkdown(examMarkdown);
+assert.ok(examParsed.main, '应解析出主成绩表');
+assert.equal(examParsed.main.name, '2027届高三上学期期中考试', '应解析考试名称');
+assert.equal(examParsed.main.date, '2026-11-18', '应解析考试日期');
+assert.equal(examParsed.main.total.score, '240.5', '应解析总分');
+assert.equal(examParsed.main.total.school, '180', '应解析总分校位次');
+assert.equal(examParsed.main.total.firstLineDiff, '73', '应解析总分一本分差');
+assert.equal(examParsed.main.subjects.length, 2, '总分不应混入单科行');
+assert.equal(examParsed.main.subjects[0].name, '语文');
+assert.equal(examParsed.main.subjects[0].score, '112.5');
+assert.equal(examParsed.main.subjects[0].teaching, '12');
+assert.equal(examParsed.extra.subjects.length, 2, '应解析班级信息表');
+assert.equal(examParsed.extra.subjects[0].classAverage, '98.5');
+assert.equal(examParsed.extra.subjects[0].teachingHighest, '130');
+
+const gradedMarkdown = `# 2026年12月月考
+| 科目 | 分数 | 区位次 | 校位次 | 班位次 | 教学班位次 | 一本分差 | 本科分差 | 等级分 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 化学 | 78 | 1100 | 310 | 40 | 11 | 5 | 40 | 86 |
+| 总分 | 78 | 1100 | 310 | 40 | 11 | 5 | 40 | - |`;
+const gradedParsed = parseExamTablesFromMarkdown(gradedMarkdown);
+assert.ok(gradedParsed.main, '应支持 Markdown 管道表格');
+assert.equal(gradedParsed.main.subjects[0].gradedScore, '86', '应解析等级分');
+assert.equal(gradedParsed.main.total.undergradLineDiff, '40');
+assert.equal(parseExamTablesFromMarkdown('纯文字，没有表格').main, null, '没有表格时返回 null');
+
+assert.equal(compareVersions('1.0.5', '1.0.4'), 1);
+assert.equal(compareVersions('1.0.10', '1.0.9'), 1, '版本号应按数字比较');
+assert.equal(compareVersions('v1.0.5', '1.0.5'), 0);
+assert.equal(isNewerVersion('1.0.6', '1.0.5'), true);
+assert.equal(isNewerVersion('1.0.5', '1.0.5'), false);
+
+const feedRaw = JSON.parse(fs.readFileSync(new URL('../updates.json', import.meta.url), 'utf8'));
+const feed = parseUpdateFeed(feedRaw);
+assert.equal(feed.latest, APP_VERSION, 'updates.json 的 latest 应与 APP_VERSION 一致');
+assert.equal(feed.latest, '1.0.5');
+assert.ok(feed.notes.length >= 3, '更新说明应至少 3 条');
+assert.ok(feed.downloads.macos && feed.downloads.windows && feed.downloads.android, '应包含三端下载地址');
+const notices = filterActiveNotices(feed.notices, { seen: [], version: '1.0.5', now: Date.parse('2026-12-20T00:00:00Z') });
+assert.equal(notices.length, 1, '1.0.5 用户应看到一次升级公告');
+assert.equal(filterActiveNotices(feed.notices, { seen: ['v1.0.5-upgrade'], version: '1.0.5', now: Date.parse('2026-12-20T00:00:00Z') }).length, 0, '读过的公告不应重复推送');
+assert.equal(filterActiveNotices(feed.notices, { seen: [], version: '1.0.6', now: Date.parse('2027-07-01T00:00:00Z') }).length, 0, '过期公告不应推送');
+assert.equal(filterActiveNotices(feed.notices, { seen: [], version: '1.0.4', now: Date.parse('2026-12-20T00:00:00Z') }).length, 0, '低于 minVersion 不推送');
 
 console.log('✓ smoke tests passed');
 console.log(`  questions=${questions.length} weak=${weak[0].name} score=${weak[0].score}`);

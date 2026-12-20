@@ -1,7 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import { Badge, Button, Field, Modal, PageHeader, Switch } from '../components/ui.jsx';
-import { AI_CAPABILITIES, AI_PROVIDERS, aiStatus, aiVisionConfig, fillTestAIKeys, isAIReady, isVisionReady, ocrImageWithAI, testAIConnection } from '../lib/ai.js';
+import {
+  AI_CAPABILITIES,
+  AI_PROVIDERS,
+  OCR_PROVIDERS,
+  THINKING_LEVELS,
+  activeOcrEngine,
+  aiStatus,
+  aiVisionConfig,
+  fillTestAIKeys,
+  isAIReady,
+  isVisionReady,
+  normalizeOcrProvider,
+  ocrImageWithAI,
+  recognizeWithGlmOcr,
+  testAIConnection,
+} from '../lib/ai.js';
+import { APP_VERSION, RELEASES_PAGE } from '../lib/updates.js';
 import { formatDate } from '../lib/format.js';
 import { syncHealth } from '../lib/sync.js';
 import { CORE_SUBJECTS, DEFAULT_ELECTIVES, ELECTIVE_SUBJECTS } from '../data/taxonomy.js';
@@ -19,11 +35,15 @@ export default function Settings({
   onClearPaper,
   onSync,
   onToast,
+  appVersion = APP_VERSION,
+  updateState = null,
+  onCheckUpdate,
 }) {
   const [draft, setDraft] = useState(settings);
   const [dirty, setDirty] = useState(false);
   const [showKey, setShowKey] = useState(false);
   const [showVisionKey, setShowVisionKey] = useState(false);
+  const [showGlmToken, setShowGlmToken] = useState(false);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState(null);
   const [testingVision, setTestingVision] = useState(false);
@@ -63,7 +83,7 @@ export default function Settings({
     setDirty(true);
     setTestResult(null);
     setVisionTest(null);
-    onToast?.({ type: 'info', message: '已填入测试 Key（DeepSeek 主模型 + 智谱识图），点「保存设置」生效' });
+    onToast?.({ type: 'info', message: '已填入测试 Key（DeepSeek 主模型 + GLM-OCR 识图），点「保存设置」生效' });
   }
 
   function chooseProvider(id) {
@@ -132,8 +152,14 @@ export default function Settings({
     setTestingVision(true);
     setVisionTest(null);
     try {
-      const result = await ocrImageWithAI({ ...draft.ai, enabled: true }, makeVisionTestImage());
-      setVisionTest({ ok: true, message: `识图正常，模型返回：${String(result.content).trim().slice(0, 40)}` });
+      if (normalizeOcrProvider(draft.ai) === 'glmocr') {
+        const result = await recognizeWithGlmOcr({ ...draft.ai, enabled: true }, makeVisionTestImage());
+        const text = String(result.text || '').replace(/\s+/g, ' ').trim();
+        setVisionTest({ ok: true, message: `GLM-OCR 正常，返回：${text.slice(0, 40) || '（空结果，请核对图片）'}` });
+      } else {
+        const result = await ocrImageWithAI({ ...draft.ai, enabled: true }, makeVisionTestImage());
+        setVisionTest({ ok: true, message: `识图正常，模型返回：${String(result.content).trim().slice(0, 40)}` });
+      }
     } catch (error) {
       setVisionTest({ ok: false, message: error.message });
     } finally {
@@ -240,8 +266,13 @@ export default function Settings({
     }
     patch('profile', 'electives', [...draftElectives, id]);
   }
-  const visionReady = isVisionReady(draft.ai);
+  const ocrEngine = activeOcrEngine(draft.ai);
+  const ocrReady = Boolean(ocrEngine);
+  const isGlmOcr = normalizeOcrProvider(draft.ai) === 'glmocr';
+  const glmOcrFilled = Boolean(String(draft.ai.glmocrUrl || '').trim() && String(draft.ai.glmocrToken || '').trim());
+  const visionReady = ocrReady;
   const visionConfig = aiVisionConfig(draft.ai);
+  const thinkingLevel = THINKING_LEVELS.find((level) => level.id === (draft.ai.thinkingLevel || 'low')) || THINKING_LEVELS[1];
   const storageSizeText = storageBytes >= 1024 * 1024
     ? (storageBytes / (1024 * 1024)).toFixed(1) + ' MB'
     : Math.round(storageBytes / 1024) + ' KB';
@@ -298,7 +329,7 @@ export default function Settings({
             <div className="testkey-card settings-testkey">
               <div className="testkey-card__body">
                 <strong><Icon name="sparkles" size={15} /> 没有 API Key？使用测试 Key 一键体验</strong>
-                <p>自动填入 DeepSeek 主模型 Key 和智谱 GLM-4V-Flash 识图 Key，并打开 AI 开关；测试 Key 是公用额度，可能限流或失效，长期使用建议换成自己的 Key。</p>
+                <p>自动填入 DeepSeek 主模型 Key（deepseek-flash）并打开 AI 开关，识图默认使用自建 GLM-OCR（无需额外 Key），同时保留智谱 GLM-4V-Flash 作为备用视觉模型。测试 Key 是公用额度，可能限流或失效，长期使用建议换成自己的 Key。</p>
               </div>
               <Button size="sm" variant="secondary" icon="key" onClick={applyTestKeys}>
                 使用测试 Key
@@ -366,6 +397,22 @@ export default function Settings({
               </div>
             </Field>
 
+            <div className="form-grid form-grid--ai">
+              <Field label="思考强度" hint="DeepSeek V4 默认开启高强度思考，开销很大；「低」约省一半以上 token，「关闭」最省">
+                <select
+                  value={draft.ai.thinkingLevel || 'low'}
+                  onChange={(e) => patchAi('thinkingLevel', e.target.value)}
+                >
+                  {THINKING_LEVELS.map((level) => (
+                    <option key={level.id} value={level.id}>{level.name}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="省流说明" hint="只对 DeepSeek / OpenAI 推理模型生效，其他服务商自动忽略">
+                <input type="text" readOnly value={thinkingLevel.note} />
+              </Field>
+            </div>
+
             <div className="ai-test-row">
               <Button size="sm" variant="secondary" icon="refresh" onClick={testConnection} loading={testing} disabled={!draft.ai.baseUrl || !draft.ai.apiKey}>
                 测试连接
@@ -381,68 +428,118 @@ export default function Settings({
 
             <div className="ai-subhead ai-subhead--vision">
               <div>
-                <h3>识图模型</h3>
-                <p>只用于 AI 识图，可以和主模型用不同服务商与 Key</p>
+                <h3>识图模型（OCR）</h3>
+                <p>题目、答案、作文与成绩单识图；默认使用自建 GLM-OCR，也可切换回旧的 AI 视觉模型</p>
               </div>
-              <span className={`status-dot ${visionReady ? 'is-online' : ''}`} />
+              <div className="settings-section__status">
+                <span className={`status-dot ${ocrReady ? 'is-online' : ''}`} />
+                <span>{ocrReady ? (isGlmOcr ? 'GLM-OCR 已就绪' : 'AI 识图已就绪') : '未配置'}</span>
+              </div>
             </div>
 
             <div className="form-grid form-grid--ai">
-              <Field label="识图服务商" hint="推荐智谱 glm-4v-flash（免费）">
+              <Field label="识图引擎" hint="1.0.5 起默认使用自建 GLM-OCR">
                 <select
-                  value={draft.ai.visionProvider || 'same'}
-                  onChange={(e) => chooseVisionProvider(e.target.value)}
+                  value={normalizeOcrProvider(draft.ai)}
+                  onChange={(e) => patchAi('ocrProvider', e.target.value)}
                 >
-                  <option value="same">沿用主模型（主模型需支持识图）</option>
-                  {visionProviders.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} · {p.visionModel || p.model}
-                    </option>
+                  {OCR_PROVIDERS.map((p) => (
+                    <option key={p.id} value={p.id}>{p.name}</option>
                   ))}
-                  <option value="custom">自定义 / 本地</option>
                 </select>
               </Field>
-              <Field label="识图模型" hint="选择服务商后自动填入">
-                <input
-                  type="text"
-                  value={draft.ai.visionModel || ''}
-                  onChange={(e) => patchAi('visionModel', e.target.value)}
-                  placeholder="如 glm-4v-flash / qwen-vl-plus"
-                  spellCheck={false}
-                />
-              </Field>
-            </div>
-
-            <div className="form-grid form-grid--ai">
-              <Field label="识图 Base URL" hint="留空则沿用主模型地址">
-                <input
-                  type="url"
-                  value={draft.ai.visionBaseUrl || ''}
-                  onChange={(e) => patchAi('visionBaseUrl', e.target.value)}
-                  placeholder="https://open.bigmodel.cn/api/paas/v4"
-                  spellCheck={false}
-                />
-              </Field>
-              <Field label="识图 API Key" hint="与主模型不同服务商时必须单独填写">
-                <div className="secret-input">
+              {isGlmOcr ? (
+                <Field label="GLM-OCR 服务地址" hint="自建 GLM-OCR 网关（POST /glmocr/parse）">
                   <input
-                    type={showVisionKey ? 'text' : 'password'}
-                    value={draft.ai.visionApiKey || ''}
-                    onChange={(e) => patchAi('visionApiKey', e.target.value)}
-                    placeholder="智谱 Key"
-                    autoComplete="new-password"
+                    type="url"
+                    value={draft.ai.glmocrUrl || ''}
+                    onChange={(e) => patchAi('glmocrUrl', e.target.value)}
+                    placeholder="http://221.204.237.61/glmocr/parse"
                     spellCheck={false}
                   />
-                  <button
-                    type="button"
-                    onClick={() => setShowVisionKey((v) => !v)}
-                    aria-label={showVisionKey ? '隐藏识图 Key' : '显示识图 Key'}
+                </Field>
+              ) : (
+                <Field label="识图服务商" hint="旧的 AI 视觉模型">
+                  <select
+                    value={draft.ai.visionProvider || 'same'}
+                    onChange={(e) => chooseVisionProvider(e.target.value)}
                   >
-                    <Icon name={showVisionKey ? 'eyeOff' : 'eye'} size={17} />
-                  </button>
-                </div>
-              </Field>
+                    <option value="same">沿用主模型（主模型需支持识图）</option>
+                    {visionProviders.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} · {p.visionModel || p.model}
+                      </option>
+                    ))}
+                    <option value="custom">自定义 / 本地</option>
+                  </select>
+                </Field>
+              )}
             </div>
+
+            {isGlmOcr ? (
+              <div className="form-grid form-grid--ai">
+                <Field label="GLM-OCR 服务密钥" hint="Bearer Token，只保存在本机">
+                  <div className="secret-input">
+                    <input
+                      type={showGlmToken ? 'text' : 'password'}
+                      value={draft.ai.glmocrToken || ''}
+                      onChange={(e) => patchAi('glmocrToken', e.target.value)}
+                      placeholder="GLM-OCR 访问密钥"
+                      autoComplete="new-password"
+                      spellCheck={false}
+                    />
+                    <button type="button" onClick={() => setShowGlmToken((v) => !v)} aria-label={showGlmToken ? '隐藏 GLM-OCR 密钥' : '显示 GLM-OCR 密钥'}>
+                      <Icon name={showGlmToken ? 'eyeOff' : 'eye'} size={17} />
+                    </button>
+                  </div>
+                </Field>
+                <Field label="识别方式" hint="服务端已完成版面分析 + 文字识别">
+                  <input type="text" value="glm-ocr · 自建服务器（GPU 加速）" readOnly />
+                </Field>
+              </div>
+            ) : (
+              <>
+                <div className="form-grid form-grid--ai">
+                  <Field label="识图模型" hint="选择服务商后自动填入">
+                    <input
+                      type="text"
+                      value={draft.ai.visionModel || ''}
+                      onChange={(e) => patchAi('visionModel', e.target.value)}
+                      placeholder="如 glm-4v-flash / qwen-vl-plus"
+                      spellCheck={false}
+                    />
+                  </Field>
+                  <Field label="识图 Base URL" hint="留空则沿用主模型地址">
+                    <input
+                      type="url"
+                      value={draft.ai.visionBaseUrl || ''}
+                      onChange={(e) => patchAi('visionBaseUrl', e.target.value)}
+                      placeholder="https://open.bigmodel.cn/api/paas/v4"
+                      spellCheck={false}
+                    />
+                  </Field>
+                </div>
+                <Field label="识图 API Key" hint="与主模型不同服务商时必须单独填写">
+                  <div className="secret-input">
+                    <input
+                      type={showVisionKey ? 'text' : 'password'}
+                      value={draft.ai.visionApiKey || ''}
+                      onChange={(e) => patchAi('visionApiKey', e.target.value)}
+                      placeholder="智谱 Key"
+                      autoComplete="new-password"
+                      spellCheck={false}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowVisionKey((v) => !v)}
+                      aria-label={showVisionKey ? '隐藏识图 Key' : '显示识图 Key'}
+                    >
+                      <Icon name={showVisionKey ? 'eyeOff' : 'eye'} size={17} />
+                    </button>
+                  </div>
+                </Field>
+              </>
+            )}
 
             <div className="ai-test-row">
               <Button
@@ -451,12 +548,14 @@ export default function Settings({
                 icon="refresh"
                 onClick={testVision}
                 loading={testingVision}
-                disabled={!visionConfig.baseUrl || !visionConfig.apiKey || !visionConfig.model}
+                disabled={isGlmOcr ? !glmOcrFilled : !visionConfig.baseUrl || !visionConfig.apiKey || !visionConfig.model}
               >
                 测试识图
               </Button>
               <span className="security-note">
-                <Icon name="shield" size={14} /> 识图 Key 也只保存在本机；主模型用 DeepSeek 时，这里单独填智谱 Key。
+                <Icon name="shield" size={14} /> {isGlmOcr
+                  ? 'GLM-OCR 图片只发往你自己的自建服务器，不经过第三方模型。'
+                  : '识图 Key 也只保存在本机；主模型用 DeepSeek 时，这里单独填视觉模型 Key。'}
               </span>
               {visionTest && (
                 <span className={`test-result ${visionTest.ok ? 'is-ok' : 'is-error'}`}>
@@ -715,6 +814,71 @@ export default function Settings({
             </div>
           </section>
 
+          <section className="panel settings-section" id="updates">
+            <header className="settings-section__head">
+              <div className="settings-section__title">
+                <span className="settings-icon"><Icon name="cloud" size={19} /></span>
+                <div>
+                  <h2>版本与更新</h2>
+                  <p>联网获取新版本与推送公告，只读取公开的 updates.json</p>
+                </div>
+              </div>
+              <div className="settings-section__status">
+                <span className="status-dot is-online" />
+                <span>当前 v{appVersion}</span>
+              </div>
+            </header>
+            <div className="ai-toggle-row">
+              <Switch
+                checked={draft.updates?.autoCheck !== false}
+                onChange={(v) => patch('updates', 'autoCheck', v)}
+                label="启动时自动检查更新与公告"
+                description="发现新版本或新公告时，在应用顶部横幅提示；桌面版同时发系统通知"
+              />
+            </div>
+            <div className="ai-test-row">
+              <Button
+                size="sm"
+                variant="secondary"
+                icon="refresh"
+                onClick={() => onCheckUpdate?.()}
+                loading={Boolean(updateState?.checking)}
+                disabled={!onCheckUpdate}
+              >
+                检查更新
+              </Button>
+              <a className="btn btn--ghost btn--sm" href={RELEASES_PAGE} target="_blank" rel="noreferrer">
+                <Icon name="external" size={14} /> 发布页面
+              </a>
+              {updateState?.info && (
+                <span className="test-result is-ok">
+                  <Icon name={updateState.info.hasUpdate ? 'sparkles' : 'checkCircle'} size={14} />
+                  {updateState.info.hasUpdate
+                    ? `发现新版本 v${updateState.info.feed.latest}，已在页面顶部横幅提示`
+                    : `已是最新版本 v${appVersion}`}
+                </span>
+              )}
+              {updateState?.error && (
+                <span className="test-result is-error">
+                  <Icon name="alert" size={14} /> {updateState.error}
+                </span>
+              )}
+            </div>
+            {updateState?.info?.feed?.notes?.length > 0 && (
+              <div className="update-notes-preview">
+                <strong>{updateState.info.feed.title} 更新内容</strong>
+                <ul>
+                  {updateState.info.feed.notes.map((note, index) => (
+                    <li key={index}>{note}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <p className="security-note">
+              <Icon name="info" size={14} /> 更新源：jsDelivr（GitHub 仓库 updates.json）优先，自建服务器 updates.json 兜底；检查更新不会上传本机数据。
+            </p>
+          </section>
+
           <section className="panel settings-section">
             <header className="settings-section__head">
               <div className="settings-section__title">
@@ -728,9 +892,9 @@ export default function Settings({
             <div className="capability-list">
               <div>
                 <span className="capability-list__icon"><Icon name="sparkles" size={16} /></span>
-                <div><strong>AI 识图（推荐）</strong><p>识图可以单独用智谱 GLM-4V-Flash（免费），不影响主模型用 DeepSeek 做分析。公式、分式和复杂排版比离线 OCR 准。</p></div>
+                <div><strong>识图（GLM-OCR，推荐）</strong><p>1.0.5 起默认使用自建 GLM-OCR（版面分析 + 文字识别），比离线 OCR 准；成绩单截图还能直接解析成表格。也可在设置里切换为智谱 GLM-4V-Flash 等 AI 视觉模型。</p></div>
                 <Badge tone={visionReady ? 'success' : 'plain'}>
-                  {visionReady ? '已配置' : '待配置'}
+                  {visionReady ? (isGlmOcr ? 'GLM-OCR' : 'AI 视觉') : '待配置'}
                 </Badge>
               </div>
               <div>
@@ -745,7 +909,7 @@ export default function Settings({
               </div>
               <div>
                 <span className="capability-list__icon"><Icon name="cpu" size={16} /></span>
-                <div><strong>OCR 公式校对</strong><p>离线 OCR 对公式仍可能不稳定；优先用 AI 识图，并在题干输入框中人工校对关键符号。</p></div>
+                <div><strong>OCR 公式校对</strong><p>离线 OCR 对公式仍可能不稳定；优先用 GLM-OCR 识图，并在题干输入框中人工校对关键符号。</p></div>
                 <Badge tone="warning">需人工核对</Badge>
               </div>
             </div>
@@ -806,7 +970,7 @@ export default function Settings({
             <h3>数据原则</h3>
             <ul>
               <li><Icon name="shield" size={14} /> 默认只存本机，无账号体系</li>
-              <li><Icon name="scan" size={14} /> OCR 在浏览器本地运行</li>
+              <li><Icon name="scan" size={14} /> 离线 OCR 本地运行；识图默认走 GLM-OCR</li>
               <li><Icon name="key" size={14} /> API Key 不写死、不上传</li>
               <li><Icon name="download" size={14} /> 随时可导出完整 JSON 备份</li>
             </ul>
@@ -816,7 +980,7 @@ export default function Settings({
             <div className="settings-about__mark">拾遗</div>
             <div>
               <strong>拾遗 · 高三全科错题本</strong>
-              <p>v1.0.2 · 多端版</p>
+              <p>v{appVersion} · 多端版</p>
               <span>最后保存 {formatDate(new Date(), 'YYYY.MM.DD HH:mm')}</span>
             </div>
           </section>

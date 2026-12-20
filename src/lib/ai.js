@@ -1,8 +1,29 @@
 import { buildAIContext } from './stats.js';
 import { knowledgeName, subjectById } from '../data/taxonomy.js';
+import {
+  GLMOCR_DEFAULT_TOKEN,
+  GLMOCR_DEFAULT_URL,
+  OCR_PROVIDERS,
+  cleanGlmOcrMarkdown,
+  glmOcrConfig,
+  isGlmOcrReady,
+  normalizeOcrProvider,
+  recognizeWithGlmOcr,
+} from './glmocr.js';
+
+export {
+  GLMOCR_DEFAULT_TOKEN,
+  GLMOCR_DEFAULT_URL,
+  OCR_PROVIDERS,
+  cleanGlmOcrMarkdown,
+  glmOcrConfig,
+  isGlmOcrReady,
+  normalizeOcrProvider,
+  recognizeWithGlmOcr,
+};
 
 export const AI_PROVIDERS = [
-  { id: 'deepseek', name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat', visionModel: '' },
+  { id: 'deepseek', name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-flash', visionModel: '' },
   { id: 'openai', name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', visionModel: 'gpt-4o-mini' },
   { id: 'moonshot', name: 'Moonshot / Kimi', baseUrl: 'https://api.moonshot.cn/v1', model: 'moonshot-v1-8k', visionModel: 'moonshot-v1-8k-vision-preview' },
   { id: 'zhipu', name: '智谱 GLM', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4-flash', visionModel: 'glm-4v-flash', visionNote: 'GLM-4V-Flash 限时免费' },
@@ -10,13 +31,13 @@ export const AI_PROVIDERS = [
   { id: 'custom', name: '自定义 / 本地模型', baseUrl: 'http://localhost:11434/v1', model: 'qwen2.5:7b', visionModel: '' },
 ];
 
-// 内置体验 Key：DeepSeek 主模型 + 智谱 GLM-4V-Flash 识图。
+// 内置体验 Key：DeepSeek 主模型（deepseek-flash）+ 智谱 GLM-4V-Flash 备用识图。
 // 属于公用测试额度，可能限流或失效；长期使用建议换成自己的 Key。
 export const TEST_AI_KEYS = {
   main: {
     provider: 'deepseek',
     baseUrl: 'https://api.deepseek.com/v1',
-    model: 'deepseek-chat',
+    model: 'deepseek-flash',
     apiKey: 'sk-d6f76d48efaf4358976b79c944f7faff',
   },
   vision: {
@@ -27,13 +48,62 @@ export const TEST_AI_KEYS = {
   },
 };
 
+export const THINKING_LEVELS = [
+  { id: 'off', name: '关闭（最省 token）', note: '不输出思考过程，速度最快、开销最低' },
+  { id: 'low', name: '低（推荐）', note: '保留少量思考，比默认高强度省很多' },
+  { id: 'high', name: '高', note: '接近 DeepSeek 默认档位，token 消耗最高' },
+];
+
+export function normalizeThinkingLevel(value) {
+  return ['off', 'low', 'high'].includes(value) ? value : 'low';
+}
+
 export function fillTestAIKeys(ai = {}) {
   return {
     ...ai,
     enabled: true,
     ...TEST_AI_KEYS.main,
     ...TEST_AI_KEYS.vision,
+    ocrProvider: 'glmocr',
+    glmocrUrl: ai.glmocrUrl || GLMOCR_DEFAULT_URL,
+    glmocrToken: ai.glmocrToken || GLMOCR_DEFAULT_TOKEN,
+    thinkingLevel: normalizeThinkingLevel(ai.thinkingLevel),
   };
+}
+
+/**
+ * 当前生效的识图引擎：'glmocr'（默认，自建 GLM-OCR）| 'vision'（旧版 AI 视觉模型）| ''
+ */
+export function activeOcrEngine(ai) {
+  if (!ai?.enabled) return '';
+  if (normalizeOcrProvider(ai) === 'vision') return isVisionReady(ai) ? 'vision' : '';
+  return isGlmOcrReady(ai) ? 'glmocr' : '';
+}
+
+/**
+ * 生成主模型的思考强度参数（pure，便于测试与多种服务商兼容）。
+ * - DeepSeek V4（deepseek-flash / deepseek-v4-pro 等）：现在默认开启 high 强度思考，开销很大；
+ *   这里显式传 thinking + reasoning_effort 控制强度，低档/关闭都能显著省 token。
+ * - OpenAI o 系列 / gpt-5：传 reasoning_effort。
+ * - 其他 OpenAI 兼容服务商：不传额外字段，避免 400。
+ */
+export function buildThinkingPayload(ai, level) {
+  const mode = normalizeThinkingLevel(level ?? ai?.thinkingLevel);
+  const model = String(ai?.model || '').trim();
+  const baseUrl = String(ai?.baseUrl || '').trim();
+  const deepseek =
+    ai?.provider === 'deepseek' || /api\.deepseek\.com/i.test(baseUrl) || /^deepseek/i.test(model);
+  if (deepseek) {
+    if (mode === 'off') return { thinking: { type: 'disabled' } };
+    return { thinking: { type: 'enabled' }, reasoning_effort: mode };
+  }
+  if (/^gpt-5/i.test(model)) {
+    return { reasoning_effort: mode === 'off' ? 'minimal' : mode };
+  }
+  if (/^o[134]/i.test(model)) {
+    return { reasoning_effort: mode === 'high' ? 'high' : 'low' };
+  }
+  return {};
 }
 
 export function isAIReady(ai) {
@@ -125,6 +195,8 @@ async function callOnce({ endpoint, headers, payload, timeout, model }) {
         `模型没有返回最终答案${finishReason ? '（' + finishReason + '）' : ''}，已自动重试；仍失败请稍后再试或换一个模型。`,
       );
       error.retryable = true;
+      // 思考模式把 max_tokens 用完导致正文为空时，标记出来，后面自动降级为关闭思考再试一次
+      error.reasoningTruncated = finishReason === 'length';
       throw error;
     }
     return { content, usage: body.usage || null, model: body.model || model };
@@ -145,7 +217,11 @@ async function callOnce({ endpoint, headers, payload, timeout, model }) {
   }
 }
 
-export async function callAI(ai, messages, { temperature, maxTokens = 1400, timeout = 60_000 } = {}) {
+export async function callAI(
+  ai,
+  messages,
+  { temperature, maxTokens = 1400, timeout = 60_000, thinking } = {},
+) {
   if (!isAIReady(ai)) {
     throw new Error('AI 尚未启用：请先在设置页填写 API Key，并打开 AI 开关。');
   }
@@ -170,17 +246,30 @@ export async function callAI(ai, messages, { temperature, maxTokens = 1400, time
     max_tokens: maxTokensFor(ai, maxTokens),
     stream: false,
   };
-  if (!isReasoningModel(ai.model)) {
+  // 思考强度：vision / 连通性测试等确定性任务可显式传 thinking: 'off'（关闭思考）
+  const thinkingConfig = thinking === false ? {} : buildThinkingPayload(ai, thinking ?? ai.thinkingLevel);
+  Object.assign(payload, thinkingConfig);
+  const thinkingActive = thinkingConfig.thinking?.type === 'enabled';
+  if (!isReasoningModel(ai.model) && !thinkingActive && !(thinkingConfig.reasoning_effort && !thinkingConfig.thinking)) {
     payload.temperature = temperature ?? Number(ai.temperature ?? 0.4);
   }
 
   const maxAttempts = 2;
   let lastError;
+  let reasoningFallbackUsed = false;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       return await callOnce({ endpoint, headers, payload, timeout, model: ai.model });
     } catch (error) {
       lastError = error;
+      // 思考过程把输出预算吃光 → 自动关闭思考再试一次，避免空返回与无意义重试
+      if (error.reasoningTruncated && payload.thinking?.type === 'enabled' && !reasoningFallbackUsed) {
+        reasoningFallbackUsed = true;
+        payload.thinking = { type: 'disabled' };
+        delete payload.reasoning_effort;
+        attempt -= 1;
+        continue;
+      }
       if (error.retryable && attempt < maxAttempts) {
         await new Promise((resolve) => setTimeout(resolve, 900));
         continue;
@@ -198,7 +287,7 @@ export async function testAIConnection(ai) {
       { role: 'system', content: '你是一个连通性测试助手。' },
       { role: 'user', content: '只回复两个字：正常。' },
     ],
-    { maxTokens: 20, temperature: 0, timeout: 25_000 },
+    { maxTokens: 40, temperature: 0, timeout: 25_000, thinking: 'off' },
   );
   return result;
 }
@@ -245,7 +334,7 @@ export async function ocrImageWithAI(ai, dataUrl, { onProgress, instruction, sys
         ],
       },
     ],
-    { maxTokens, temperature: 0, timeout: 120_000 },
+    { maxTokens, temperature: 0, timeout: 120_000, thinking: 'off' },
   );
   if (typeof onProgress === 'function') onProgress(1);
   return result;
@@ -314,7 +403,7 @@ export async function extractExamTable(ai, dataUrl, part = 'main') {
         ],
       },
     ],
-    { maxTokens: 1400, temperature: 0, timeout: 120_000 },
+    { maxTokens: 1400, temperature: 0, timeout: 120_000, thinking: 'off' },
   );
   return parseJsonObject(result.content);
 }
@@ -367,7 +456,7 @@ ${body}`;
   return callAI(ai, [
     { role: 'system', content: SYSTEM_ESSAY_COACH },
     { role: 'user', content: prompt },
-  ], { maxTokens: 4096, temperature: 0.5, timeout: 120_000 });
+  ], { maxTokens: 3000, temperature: 0.5, timeout: 120_000 });
 }
 
 const SYSTEM_EXAM_COACH = `你是一位资深高三全科教研老师，服务对象是准备高考的理科考生。
@@ -402,7 +491,7 @@ export async function explainQuestion(ai, question) {
   return callAI(ai, [
     { role: 'system', content: SYSTEM_EXAM_COACH },
     { role: 'user', content: prompt },
-  ], { maxTokens: 3000, temperature: 0.4, timeout: 120_000 });
+  ], { maxTokens: 2000, temperature: 0.4, timeout: 120_000 });
 }
 
 export async function analyzeWeakness(ai, questions, settings, focusSubject = 'all', exams = [], examPlan = []) {
@@ -427,7 +516,7 @@ export async function analyzeWeakness(ai, questions, settings, focusSubject = 'a
   return callAI(ai, [
     { role: 'system', content: SYSTEM_EXAM_COACH },
     { role: 'user', content: prompt },
-  ], { maxTokens: 4096, temperature: 0.4, timeout: 120_000 });
+  ], { maxTokens: 2400, temperature: 0.4, timeout: 120_000 });
 }
 
 export async function generateReviewPlan(ai, questions, settings, exams = [], examPlan = []) {
@@ -448,7 +537,7 @@ export async function generateReviewPlan(ai, questions, settings, exams = [], ex
   return callAI(ai, [
     { role: 'system', content: SYSTEM_EXAM_COACH },
     { role: 'user', content: prompt },
-  ], { maxTokens: 3000, temperature: 0.4, timeout: 120_000 });
+  ], { maxTokens: 2000, temperature: 0.4, timeout: 120_000 });
 }
 
 export async function generateSimilarQuestions(ai, question) {
@@ -462,7 +551,7 @@ export async function generateSimilarQuestions(ai, question) {
   return callAI(ai, [
     { role: 'system', content: SYSTEM_EXAM_COACH },
     { role: 'user', content: prompt },
-  ], { maxTokens: 3000, temperature: 0.4, timeout: 120_000 });
+  ], { maxTokens: 1800, temperature: 0.4, timeout: 120_000 });
 }
 
 export const AI_CAPABILITIES = [

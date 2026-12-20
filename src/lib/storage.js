@@ -83,6 +83,7 @@ function mergeSettings(settings = {}) {
     },
     paper: { ...DEFAULT_SETTINGS.paper, ...(settings.paper || {}) },
     sync: { ...DEFAULT_SETTINGS.sync, ...(settings.sync || {}) },
+    updates: { ...DEFAULT_SETTINGS.updates, ...(settings.updates || {}) },
   };
 }
 

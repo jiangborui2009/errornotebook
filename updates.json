@@ -1,0 +1,27 @@
+{
+  "latest": "1.0.5",
+  "releasedAt": "2026-12-20",
+  "title": "拾遗错题本 1.0.5",
+  "notes": [
+    "识图升级：默认改用自建 GLM-OCR（版面分析 + 文字识别），题目、答案、作文与成绩单识别更准，不再依赖视觉大模型 Key；成绩单截图可直接解析成表格回填。",
+    "联网更新推送：启动时自动检查新版本与公告，应用内横幅 / 弹窗提示，桌面版同时发系统通知；设置页可手动检查更新、查看更新内容。",
+    "主模型省流：默认 DeepSeek 切到 deepseek-flash，新增「思考强度」设置（默认低，可一键关闭），压缩输出上限与 AI 上下文，显著降低 token 开销。"
+  ],
+  "downloads": {
+    "releasePage": "https://github.com/jiangborui2009/errornotebook/releases/tag/v1.0.5",
+    "macos": "https://github.com/jiangborui2009/errornotebook/releases/download/v1.0.5/%E6%8B%BE%E9%81%97%E9%94%99%E9%A2%98%E6%9C%AC-1.0.5-macOS-x64.dmg",
+    "macosZip": "https://github.com/jiangborui2009/errornotebook/releases/download/v1.0.5/%E6%8B%BE%E9%81%97%E9%94%99%E9%A2%98%E6%9C%AC-1.0.5-macOS-x64.zip",
+    "windows": "https://github.com/jiangborui2009/errornotebook/releases/download/v1.0.5/%E6%8B%BE%E9%81%97%E9%94%99%E9%A2%98%E6%9C%AC-1.0.5-Windows-x64.zip",
+    "android": "https://github.com/jiangborui2009/errornotebook/releases/download/v1.0.5/%E6%8B%BE%E9%81%97%E9%94%99%E9%A2%98%E6%9C%AC-1.0.5-android.apk"
+  },
+  "notices": [
+    {
+      "id": "v1.0.5-upgrade",
+      "title": "1.0.5 已发布：识图换成 GLM-OCR，主模型更省 token",
+      "body": "本次更新默认使用自建 GLM-OCR 识图，新增联网更新推送，并把 DeepSeek 主模型默认思考强度降到「低」（可在设置里改为关闭或高）。老用户设置会在首次打开时自动补齐新默认值。",
+      "level": "info",
+      "minVersion": "1.0.5",
+      "expiresAt": "2027-06-30"
+    }
+  ]
+}

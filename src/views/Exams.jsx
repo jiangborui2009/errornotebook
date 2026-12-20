@@ -11,7 +11,8 @@ import {
 } from '../data/exams.js';
 import { daysToExam, formatDate, uid } from '../lib/format.js';
 import { fileToImage } from '../lib/ocr.js';
-import { extractExamTable, isVisionReady } from '../lib/ai.js';
+import { activeOcrEngine, extractExamTable, isVisionReady, recognizeWithGlmOcr } from '../lib/ai.js';
+import { parseExamTablesFromMarkdown } from '../lib/examOCR.js';
 
 const TOTAL_RANK_FIELDS = [
   { key: 'district', label: '区位次' },
@@ -458,7 +459,10 @@ function ExamModal({ open, initial, ai, onClose, onSave, subjects = [] }) {
   const [aiStatus, setAiStatus] = useState('');
   const [examMode, setExamMode] = useState('ai');
   const fileRef = useRef(null);
-  const visionReady = isVisionReady(ai);
+  const ocrEngine = activeOcrEngine(ai);
+  const visionReady = Boolean(ocrEngine);
+  const isGlmOcr = ocrEngine === 'glmocr';
+  const ocrLabel = isGlmOcr ? 'GLM-OCR' : 'AI';
 
   useEffect(() => {
     if (!open) return;
@@ -522,7 +526,7 @@ function ExamModal({ open, initial, ai, onClose, onSave, subjects = [] }) {
     try {
       const imageData = await fileToImage(file);
       setImage(imageData.dataUrl);
-      setAiStatus('图片已准备好，点「AI 识别并填入」');
+      setAiStatus(`图片已准备好，点「${ocrLabel} 识别并填入」`);
       setError('');
     } catch (err) {
       setError(err.message || '图片读取失败');
@@ -599,8 +603,31 @@ function ExamModal({ open, initial, ai, onClose, onSave, subjects = [] }) {
     if (!image || !visionReady || aiBusy) return;
     setAiBusy(true);
     setError('');
-    setAiStatus('正在识别主成绩表…');
     try {
+      if (isGlmOcr) {
+        setAiStatus('GLM-OCR 正在识别成绩单…');
+        const result = await recognizeWithGlmOcr(ai, image);
+        const parsed = parseExamTablesFromMarkdown(result.rawText || result.text);
+        if (parsed.main && (parsed.main.subjects?.length || parsed.main.total?.score != null)) {
+          applyExtraction(parsed.main, parsed.extra);
+          return;
+        }
+        // GLM-OCR 没有解析出标准表格时，如果配置了备用 AI 视觉模型则自动回退
+        if (isVisionReady(ai)) {
+          setAiStatus('未解析到标准表格，改用备用 AI 视觉模型…');
+          const main = await extractExamTable(ai, image, 'main');
+          let extra = null;
+          try {
+            extra = await extractExamTable(ai, image, 'class');
+          } catch (err) {
+            extra = null;
+          }
+          applyExtraction(main, extra);
+          return;
+        }
+        throw new Error('GLM-OCR 没有从图片里解析出成绩表格：请换一张更清晰的成绩单截图，或在设置里切换为「AI 视觉模型」识图。');
+      }
+      setAiStatus('正在识别主成绩表…');
       const main = await extractExamTable(ai, image, 'main');
       setAiStatus('正在识别班级信息…');
       let extra = null;
@@ -659,7 +686,7 @@ function ExamModal({ open, initial, ai, onClose, onSave, subjects = [] }) {
       <div className="exam-form">
         <div className="exam-mode-bar">
           <div className="mode-switch" role="tablist" aria-label="成绩录入方式">
-            <button type="button" className={examMode === 'ai' ? 'is-active' : ''} onClick={() => setExamMode('ai')}>AI 识图</button>
+            <button type="button" className={examMode === 'ai' ? 'is-active' : ''} onClick={() => setExamMode('ai')}>{ocrLabel} 识图</button>
             <button type="button" className={examMode === 'manual' ? 'is-active' : ''} onClick={() => setExamMode('manual')}>手动输入</button>
           </div>
           <span>{examMode === 'ai' ? '上传成绩单截图自动填表，填完仍可手动修改' : '直接手动填写下面各栏'}</span>
@@ -669,9 +696,9 @@ function ExamModal({ open, initial, ai, onClose, onSave, subjects = [] }) {
           <div className="exam-import__head">
             <div>
               <strong>从成绩单截图识别</strong>
-              <span>支持“我的成绩 + 班级信息”两张表，AI 自动填到下面</span>
+              <span>支持“我的成绩 + 班级信息”两张表，{isGlmOcr ? 'GLM-OCR' : 'AI'} 自动填到下面</span>
             </div>
-            <Badge tone={visionReady ? 'success' : 'plain'}>{visionReady ? '识图已配置' : '未配置识图'}</Badge>
+            <Badge tone={visionReady ? 'success' : 'plain'}>{visionReady ? (isGlmOcr ? 'GLM-OCR 已就绪' : 'AI 识图已配置') : '未配置识图'}</Badge>
           </div>
           <div className="exam-import__body">
             <div
@@ -694,10 +721,10 @@ function ExamModal({ open, initial, ai, onClose, onSave, subjects = [] }) {
                 onChange={(e) => { handleFile(e.target.files?.[0]); e.target.value = ''; }}
               />
               <Button size="sm" variant="secondary" icon="sparkles" onClick={runAI} loading={aiBusy} disabled={!image || !visionReady}>
-                AI 识别并填入
+                {ocrLabel} 识别并填入
               </Button>
               {image && <Button size="sm" variant="ghost" onClick={() => { setImage(''); setAiStatus(''); }}>移除图片</Button>}
-              {!visionReady && <p className="exam-import__hint">先在「设置 → 大模型」里配置识图模型，推荐 glm-4v-flash。</p>}
+              {!visionReady && <p className="exam-import__hint">先在「设置 → AI 大模型接入」里配置识图服务（默认 GLM-OCR）。</p>}
               {aiStatus && <p className="exam-import__status">{aiStatus}</p>}
             </div>
           </div>
