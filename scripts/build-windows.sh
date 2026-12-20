@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="1.0.7"
+VERSION="1.0.8"
 APP_NAME="拾遗错题本"
 EXE_NAME="${APP_NAME}-${VERSION}"
 

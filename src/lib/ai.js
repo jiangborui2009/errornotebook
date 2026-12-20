@@ -38,7 +38,7 @@ export const TEST_AI_KEYS = {
     provider: 'deepseek',
     baseUrl: 'https://api.deepseek.com/v1',
     model: 'deepseek-flash',
-    apiKey: 'sk-d6f76d48efaf4358976b79c944f7faff',
+    apiKey: 'sk-0ec2fbd1333642a9be06c12b499bdda3',
   },
   vision: {
     visionProvider: 'zhipu',

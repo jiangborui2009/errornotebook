@@ -408,7 +408,7 @@ assert.equal(isNewerVersion('1.0.5', '1.0.5'), false);
 const feedRaw = JSON.parse(fs.readFileSync(new URL('../updates.json', import.meta.url), 'utf8'));
 const feed = parseUpdateFeed(feedRaw);
 assert.equal(feed.latest, APP_VERSION, 'updates.json 的 latest 应与 APP_VERSION 一致');
-assert.equal(feed.latest, '1.0.7');
+assert.equal(feed.latest, '1.0.8');
 assert.ok(feed.notes.length >= 3, '更新说明应至少 3 条');
 assert.ok(feed.downloads.macos && feed.downloads.macosZip && feed.downloads.windows && feed.downloads.android, '应包含三端下载地址');
 assert.deepEqual(UPDATE_FEED_URLS, ['http://221.204.237.61/updates.json'], '更新源应只使用自建服务器');
@@ -417,7 +417,7 @@ assert.equal(UPDATE_FOCUS_GAP, 5 * 60 * 1000, '切回前台超过 5 分钟重新
 assert.equal(RELEASES_PAGE, 'http://221.204.237.61/releases/latest/');
 for (const key of ['macos', 'macosZip', 'windows', 'android']) {
   assert.ok(feed.downloads[key].startsWith('http://221.204.237.61/releases/latest/'), `${key} 下载地址应指向自建服务器`);
-  assert.ok(feed.downloads[key].includes('1.0.7'), `${key} 下载地址应包含版本号`);
+  assert.ok(feed.downloads[key].includes('1.0.8'), `${key} 下载地址应包含版本号`);
 }
 
 // 1.0.6 应用内更新：平台选择与按钮文案
@@ -440,11 +440,11 @@ const envNode = detectUpdateEnvironment(null);
 assert.equal(envNode.desktop, false, '无桌面桥接时不能自动更新');
 assert.equal(envNode.android, false, '无 Android 桥接时不能自动更新');
 
-const notices = filterActiveNotices(feed.notices, { seen: [], version: '1.0.7', now: Date.parse('2026-12-20T00:00:00Z') });
-assert.equal(notices.length, 1, '1.0.7 用户应看到一次升级公告');
-assert.equal(filterActiveNotices(feed.notices, { seen: ['v1.0.7-upgrade'], version: '1.0.7', now: Date.parse('2026-12-20T00:00:00Z') }).length, 0, '读过的公告不应重复推送');
-assert.equal(filterActiveNotices(feed.notices, { seen: [], version: '1.0.7', now: Date.parse('2027-07-01T00:00:00Z') }).length, 0, '过期公告不应推送');
-assert.equal(filterActiveNotices(feed.notices, { seen: [], version: '1.0.6', now: Date.parse('2026-12-20T00:00:00Z') }).length, 0, '低于 minVersion 不推送');
+const notices = filterActiveNotices(feed.notices, { seen: [], version: '1.0.8', now: Date.parse('2026-12-20T00:00:00Z') });
+assert.equal(notices.length, 1, '1.0.8 用户应看到一次升级公告');
+assert.equal(filterActiveNotices(feed.notices, { seen: ['v1.0.8-upgrade'], version: '1.0.8', now: Date.parse('2026-12-20T00:00:00Z') }).length, 0, '读过的公告不应重复推送');
+assert.equal(filterActiveNotices(feed.notices, { seen: [], version: '1.0.8', now: Date.parse('2027-07-01T00:00:00Z') }).length, 0, '过期公告不应推送');
+assert.equal(filterActiveNotices(feed.notices, { seen: [], version: '1.0.7', now: Date.parse('2026-12-20T00:00:00Z') }).length, 0, '低于 minVersion 不推送');
 
 // ===== 1.0.7：降本改造（默认关闭思考、缓存复用、通知去重） =====
 assert.equal(normalizeThinkingLevel(undefined), 'off', '未设置时思考强度应回落为关闭');
@@ -458,7 +458,8 @@ assert.deepEqual(
   { thinking: { type: 'disabled' } },
   '默认配置应发送关闭思考',
 );
-assert.ok(feed.notes[0].includes('缓存'), '1.0.7 更新说明应提到 AI 结果缓存');
+assert.ok(feed.notes[0].includes('体验 Key'), '1.0.8 更新说明首条应说明体验 Key 更换');
+assert.ok(feed.notes.some((note) => note.includes('缓存')), '更新说明应保留 AI 结果缓存说明');
 
 const mockStore = new Map();
 const mockStorage = {
