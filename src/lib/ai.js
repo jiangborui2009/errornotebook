@@ -49,13 +49,24 @@ export const TEST_AI_KEYS = {
 };
 
 export const THINKING_LEVELS = [
-  { id: 'off', name: '关闭（最省 token）', note: '不输出思考过程，速度最快、开销最低' },
-  { id: 'low', name: '低（推荐）', note: '保留少量思考，比默认高强度省很多' },
+  { id: 'off', name: '关闭（默认，最省 token）', note: '不输出思考过程，速度最快、开销最低' },
+  { id: 'low', name: '低', note: '保留少量思考，适合薄弱点分析等复杂任务' },
   { id: 'high', name: '高', note: '接近 DeepSeek 默认档位，token 消耗最高' },
 ];
 
 export function normalizeThinkingLevel(value) {
-  return ['off', 'low', 'high'].includes(value) ? value : 'low';
+  return ['off', 'low', 'high'].includes(value) ? value : 'off';
+}
+
+/**
+ * 1.0.7 迁移：旧版本默认的「低思考」在用户没有主动改过的情况下改为「关闭」以省 token；
+ * 用户在设置里主动选过（thinkingLevelExplicit=true）则尊重其选择。
+ */
+export function migrateThinkingLevel(ai = {}) {
+  const stored = ai?.thinkingLevel;
+  if (ai?.thinkingLevelExplicit === true) return normalizeThinkingLevel(stored);
+  if (stored === 'low') return 'off';
+  return normalizeThinkingLevel(stored);
 }
 
 export function fillTestAIKeys(ai = {}) {
@@ -195,6 +206,7 @@ async function callOnce({ endpoint, headers, payload, timeout, model }) {
         `模型没有返回最终答案${finishReason ? '（' + finishReason + '）' : ''}，已自动重试；仍失败请稍后再试或换一个模型。`,
       );
       error.retryable = true;
+      error.emptyResponse = true;
       // 思考模式把 max_tokens 用完导致正文为空时，标记出来，后面自动降级为关闭思考再试一次
       error.reasoningTruncated = finishReason === 'length';
       throw error;
@@ -270,6 +282,8 @@ export async function callAI(
         attempt -= 1;
         continue;
       }
+      // 1.0.7：正文为空不再盲目重发一次完整请求（输入 token 会重复计费）；直接提示用户手动重试
+      if (error.emptyResponse) throw error;
       if (error.retryable && attempt < maxAttempts) {
         await new Promise((resolve) => setTimeout(resolve, 900));
         continue;
@@ -445,6 +459,7 @@ export async function optimizeEssay(ai, essay) {
 在不改变学生核心观点和素材的前提下，给出完整升格稿，保留原文段落的基本顺序；如果原文较短，可扩写到接近 800 字；不要只给修改片段。
 ## 可迁移修改点
 给出 5 条下次写作可以直接复用的修改要点。
+诊断与修改点尽量精炼；升格稿必须完整。
 
 作文题目 / 材料：${essay.title || '未填写'}
 题目来源：${essay.source || '未填写'}
@@ -456,7 +471,7 @@ ${body}`;
   return callAI(ai, [
     { role: 'system', content: SYSTEM_ESSAY_COACH },
     { role: 'user', content: prompt },
-  ], { maxTokens: 3000, temperature: 0.5, timeout: 120_000 });
+  ], { maxTokens: 2400, temperature: 0.5, timeout: 120_000 });
 }
 
 const SYSTEM_EXAM_COACH = `你是一位资深高三全科教研老师，服务对象是准备高考的理科考生。
@@ -477,6 +492,7 @@ export async function explainQuestion(ai, question) {
 三、正确解法（分步骤，必要时给易错提醒）
 四、同类题迁移（给出 1 道相似题，附答案要点）
 五、30 秒复述清单（3 条以内）
+各节简洁，全文不超过 900 字，不要复述题目原文。
 
 学科：${subject}
 知识点：${knowledge}
@@ -491,7 +507,7 @@ export async function explainQuestion(ai, question) {
   return callAI(ai, [
     { role: 'system', content: SYSTEM_EXAM_COACH },
     { role: 'user', content: prompt },
-  ], { maxTokens: 2000, temperature: 0.4, timeout: 120_000 });
+  ], { maxTokens: 1500, temperature: 0.4, timeout: 120_000 });
 }
 
 export async function analyzeWeakness(ai, questions, settings, focusSubject = 'all', exams = [], examPlan = []) {
@@ -510,13 +526,13 @@ export async function analyzeWeakness(ai, questions, settings, focusSubject = 'a
 结合新错题未复盘、某科长期无记录、成绩波动等。
 ## 未来 7 天训练安排
 每天 20-30 分钟，写清任务和题量；如果 upcomingExams 里有 7 天内的考试，要为它让路。
-不要泛泛而谈，务必引用数据。
+不要泛泛而谈，务必引用关键数据；全文控制在 1200 字以内，不要整段复述 JSON。
 
 数据：${JSON.stringify(context)}`;
   return callAI(ai, [
     { role: 'system', content: SYSTEM_EXAM_COACH },
     { role: 'user', content: prompt },
-  ], { maxTokens: 2400, temperature: 0.4, timeout: 120_000 });
+  ], { maxTokens: 1800, temperature: 0.4, timeout: 120_000 });
 }
 
 export async function generateReviewPlan(ai, questions, settings, exams = [], examPlan = []) {
@@ -531,27 +547,27 @@ export async function generateReviewPlan(ai, questions, settings, exams = [], ex
 - 优先安排 4–5 星错题和已逾期错题。
 - 至少留出 1 天做整卷重练。
 - 最后给出下一次考试的可量化目标（总分/位次/单科）；数据不足就写“待补充”。
-- 使用表格或清单，简洁可执行。
+- 使用紧凑表格或清单，全文控制在 1000 字以内，不重复贴原始数据，简洁可执行。
 
 数据：${JSON.stringify(context)}`;
   return callAI(ai, [
     { role: 'system', content: SYSTEM_EXAM_COACH },
     { role: 'user', content: prompt },
-  ], { maxTokens: 2000, temperature: 0.4, timeout: 120_000 });
+  ], { maxTokens: 1500, temperature: 0.4, timeout: 120_000 });
 }
 
 export async function generateSimilarQuestions(ai, question) {
   const subject = subjectById(question.subject).name;
   const knowledge = knowledgeName(question.subject, question.knowledge);
   const prompt = `请基于下面这道错题，出 2 道“同考点、不同情境”的变式题（不要原题改数字）。
-对每道题给出：题目、答案、关键步骤、它检测的易错点。
+对每道题给出：题目、答案、关键步骤、它检测的易错点。答案与步骤尽量精炼，总字数控制在 700 字以内。
 学科：${subject}；知识点：${knowledge}；难度：${question.difficulty}/5。
 原题：${question.stem}
 原答案：${question.answer || '未填写'}`;
   return callAI(ai, [
     { role: 'system', content: SYSTEM_EXAM_COACH },
     { role: 'user', content: prompt },
-  ], { maxTokens: 1800, temperature: 0.4, timeout: 120_000 });
+  ], { maxTokens: 1100, temperature: 0.4, timeout: 120_000 });
 }
 
 export const AI_CAPABILITIES = [

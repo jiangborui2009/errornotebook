@@ -1,26 +1,26 @@
 {
-  "latest": "1.0.6",
+  "latest": "1.0.7",
   "releasedAt": "2026-12-20",
-  "title": "拾遗错题本 1.0.6",
+  "title": "拾遗错题本 1.0.7",
   "notes": [
-    "应用内一键更新：macOS / Windows 桌面版与 Android 版点击「立即更新」即可自动下载、安装并重启（Android 打开系统安装界面确认即可），不用再手动找安装包；本机错题、设置和 API Key 都会保留。",
-    "更新源全面迁到自建服务器：启动时从 221.204.237.61/updates.json 检查新版本，安装包也只从服务器 /releases/latest/ 下载，不再依赖 GitHub / jsDelivr；服务器只保留最新版本安装包。",
-    "更新体验优化：顶部横幅可直接点「立即更新」，更新弹窗显示实时下载进度与错误提示，失败可重试；Web 版和浏览器环境会自动下载对应平台的安装包。"
+    "AI 降本增效：默认「关闭思考」（老用户未手动改过的自动迁移），同一道题的错题精讲 / 同类题、同一份数据的薄弱点分析 / 7 天计划会自动缓存复用，重复打开不再调用 DeepSeek、不消耗 token；弹窗会显示「已复用本机结果」，点「重新生成」才重新请求。",
+    "AI 上下文与输出更精简：薄弱点分析等请求的错题 / 考试成绩上下文压缩约 40%，各功能输出上限进一步下调，正文为空不再自动重发一次；GLM-OCR 识图、体验 Key 与原有功能保持不变，已用测试 Key 的用户无需重新配置。",
+    "主动更新推送：应用在前台时每 30 分钟、切回窗口且距上次检查超过 5 分钟会自动检查新版本和公告，同一版本只通知一次；顶部横幅点「立即更新」即可自动下载安装并重启（Android 打开系统安装界面）。"
   ],
   "downloads": {
     "releasePage": "http://221.204.237.61/releases/latest/",
-    "macos": "http://221.204.237.61/releases/latest/Shiyi-1.0.6-macOS-x64.dmg",
-    "macosZip": "http://221.204.237.61/releases/latest/Shiyi-1.0.6-macOS-x64.zip",
-    "windows": "http://221.204.237.61/releases/latest/Shiyi-1.0.6-Windows-x64.zip",
-    "android": "http://221.204.237.61/releases/latest/Shiyi-1.0.6-android.apk"
+    "macos": "http://221.204.237.61/releases/latest/Shiyi-1.0.7-macOS-x64.dmg",
+    "macosZip": "http://221.204.237.61/releases/latest/Shiyi-1.0.7-macOS-x64.zip",
+    "windows": "http://221.204.237.61/releases/latest/Shiyi-1.0.7-Windows-x64.zip",
+    "android": "http://221.204.237.61/releases/latest/Shiyi-1.0.7-android.apk"
   },
   "notices": [
     {
-      "id": "v1.0.6-upgrade",
-      "title": "1.0.6 已发布：应用内一键更新，更新源迁到自建服务器",
-      "body": "本版本起，打开应用会向自建服务器检查更新，点击「立即更新」即可自动下载并安装最新版本（桌面版自动重启，Android 自动打开安装界面），无需再手动找安装包。安装包托管在服务器 /releases/latest/，只保留最新版本。",
+      "id": "v1.0.7-upgrade",
+      "title": "1.0.7 已发布：AI 降本增效，默认关闭思考 + 结果缓存复用",
+      "body": "本次更新重点降低 DeepSeek 开销：默认关闭思考强度、同一道题 / 同一份数据的 AI 结果缓存复用（重复打开不再扣费）、AI 上下文与输出上限精简；体验 Key 和 GLM-OCR 识图继续保留，老用户无需重新配置。同时更新推送更主动：应用在前台每 30 分钟以及切回窗口时都会自动检查更新。",
       "level": "info",
-      "minVersion": "1.0.6",
+      "minVersion": "1.0.7",
       "expiresAt": "2027-06-30"
     }
   ]

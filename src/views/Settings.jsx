@@ -272,7 +272,7 @@ export default function Settings({
   const glmOcrFilled = Boolean(String(draft.ai.glmocrUrl || '').trim() && String(draft.ai.glmocrToken || '').trim());
   const visionReady = ocrReady;
   const visionConfig = aiVisionConfig(draft.ai);
-  const thinkingLevel = THINKING_LEVELS.find((level) => level.id === (draft.ai.thinkingLevel || 'low')) || THINKING_LEVELS[1];
+  const thinkingLevel = THINKING_LEVELS.find((level) => level.id === (draft.ai.thinkingLevel || 'off')) || THINKING_LEVELS[0];
   const storageSizeText = storageBytes >= 1024 * 1024
     ? (storageBytes / (1024 * 1024)).toFixed(1) + ' MB'
     : Math.round(storageBytes / 1024) + ' KB';
@@ -398,10 +398,15 @@ export default function Settings({
             </Field>
 
             <div className="form-grid form-grid--ai">
-              <Field label="思考强度" hint="DeepSeek V4 默认开启高强度思考，开销很大；「低」约省一半以上 token，「关闭」最省">
+              <Field label="思考强度" hint="1.0.7 起默认「关闭」最省 token；需要更深分析可手动切「低」，但会额外消耗思考 token">
                 <select
-                  value={draft.ai.thinkingLevel || 'low'}
-                  onChange={(e) => patchAi('thinkingLevel', e.target.value)}
+                  value={draft.ai.thinkingLevel || 'off'}
+                  onChange={(e) => {
+                    const level = e.target.value;
+                    setDraft((prev) => ({ ...prev, ai: { ...prev.ai, thinkingLevel: level, thinkingLevelExplicit: true } }));
+                    setTestResult(null);
+                    setVisionTest(null);
+                  }}
                 >
                   {THINKING_LEVELS.map((level) => (
                     <option key={level.id} value={level.id}>{level.name}</option>
@@ -412,6 +417,9 @@ export default function Settings({
                 <input type="text" readOnly value={thinkingLevel.note} />
               </Field>
             </div>
+            <p className="security-note">
+              <Icon name="info" size={14} /> 同一道题 / 同一份数据的 AI 结果会缓存复用，重复打开不再消耗 token；需要最新结果可在弹窗点「重新生成」。
+            </p>
 
             <div className="ai-test-row">
               <Button size="sm" variant="secondary" icon="refresh" onClick={testConnection} loading={testing} disabled={!draft.ai.baseUrl || !draft.ai.apiKey}>

@@ -45,7 +45,7 @@ cat > release/mac/package.json <<'EOF'
 {
   "name": "shiyi-wrongbook",
   "productName": "拾遗错题本",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "description": "拾遗 · 高三全科错题本",
   "main": "electron/main.cjs",
   "author": "拾遗",
@@ -57,7 +57,7 @@ EOF
   --out=release/macos --overwrite \
   --icon=build/icon.icns \
   --app-bundle-id=com.shiyi.wrongbook \
-  --app-version=1.0.6 --build-version=1.0.6 \
+  --app-version=1.0.7 --build-version=1.0.7 \
   --app-category-type=public.app-category.education \
   --asar
 
@@ -71,30 +71,30 @@ codesign --verify --deep --strict "$APP"
 
 echo "[5/6] 生成 DMG"
 rm -rf release/dmg
-mkdir -p release/dmg release/v1.0.6
+mkdir -p release/dmg release/v1.0.7
 ditto "$APP" "release/dmg/拾遗错题本.app"
 ln -s /Applications release/dmg/Applications
 cat > "release/dmg/使用说明.txt" <<'EOF'
-拾遗 · 高三全科错题本 1.0.6（macOS 版）
+拾遗 · 高三全科错题本 1.0.7（macOS 版）
 
 1. 如果已经装过旧版：打开旧版 App，顶部横幅会出现「发现新版本」，点「立即更新并重启」即可自动下载、安装并重启；也可以先完全退出旧版 App，再把「拾遗错题本.app」拖到左边的 Applications 文件夹覆盖安装。数据都会保留。
 2. 第一次打开如果提示“无法验证开发者”，请在 Finder 里右键 App → 打开 → 再点“打开”。
 3. 数据保存在本机 IndexedDB，卸载 App 不会自动删除数据；重要数据请在「设置 → 导出备份」里定期备份。
-4. 题目、答案/解析、作文与成绩单支持「GLM-OCR 识图 / 手动输入」两种模式；1.0.6 起支持在应用内一键更新。
+4. 题目、答案/解析、作文与成绩单支持「GLM-OCR 识图 / 手动输入」两种模式；1.0.6 起支持应用内一键更新，1.0.7 默认关闭思考并缓存 AI 结果以节省 DeepSeek 开销。
 5. 识图默认使用自建 GLM-OCR（服务地址与密钥已预填，无需额外 Key）；主模型默认 DeepSeek deepseek-flash + 低思考强度，可在「设置 → AI 大模型接入」里调整。
 6. 本版本适用于 Intel Mac（x64）。离线 OCR 已内置，首次识别需加载语言包。
 7. 跨端同步：在 Mac 上双击项目里的 sync-server/启动同步服务.command，把地址和密钥填到「设置 → 跨端同步」。
 
 打印：在「组卷打印」里选好题目 → 打印 / 导出 PDF → 在系统打印窗口选择“存储为 PDF”。
 EOF
-hdiutil create -volname "拾遗错题本" -srcfolder release/dmg -ov -format UDZO "release/v1.0.6/拾遗错题本-1.0.6-macOS-x64.dmg" >/dev/null
+hdiutil create -volname "拾遗错题本" -srcfolder release/dmg -ov -format UDZO "release/v1.0.7/拾遗错题本-1.0.7-macOS-x64.dmg" >/dev/null
 
 echo "[6/6] 生成 ZIP"
-ditto -c -k --sequesterRsrc --keepParent "$APP" "release/v1.0.6/拾遗错题本-1.0.6-macOS-x64.zip"
+ditto -c -k --sequesterRsrc --keepParent "$APP" "release/v1.0.7/拾遗错题本-1.0.7-macOS-x64.zip"
 
 # 清理打包中间目录，release/ 只保留成品与旧版归档
 rm -rf release/mac release/macos release/dmg
 
 echo "完成："
-echo "  release/v1.0.6/拾遗错题本-1.0.6-macOS-x64.dmg"
-echo "  release/v1.0.6/拾遗错题本-1.0.6-macOS-x64.zip"
+echo "  release/v1.0.7/拾遗错题本-1.0.7-macOS-x64.dmg"
+echo "  release/v1.0.7/拾遗错题本-1.0.7-macOS-x64.zip"

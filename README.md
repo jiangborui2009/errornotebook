@@ -2,9 +2,30 @@
 
 面向高三语数英 + 物化生史地政六选三的纯应试错题本。当前交付 **Web / PWA / macOS（Intel）/ Windows（x64）/ Android** 版本，移动端优先。
 
-本次更新重点（1.0.6）：**应用内一键更新**（macOS / Windows 桌面版与 Android 版在顶部横幅或更新弹窗点「立即更新」即可自动下载、安装并重启 / 打开系统安装界面，实时显示进度，失败可重试）+ **更新源与安装包完全迁到自建服务器**（唯一更新源 `http://221.204.237.61/updates.json`，安装包托管在 `http://221.204.237.61/releases/latest/`，服务器只保留最新版本，不再依赖 GitHub / jsDelivr）。同时保留 1.0.5 的 GLM-OCR 默认识图、主模型省流与思考强度、联网公告，1.0.4 的开篇口号 / 测试 Key / 精简菜单 / 六选三选科 / 签到 / 作文本 / AI 分析，以及 macOS / Windows / Android 打包。当前版本 **1.0.6**。
+本次更新重点（1.0.7）：**AI 降本增效**（默认「关闭思考」，老用户未手动改过的自动从「低」迁移为「关闭」；AI 结果本机缓存复用，同一道题 / 同一份数据重复打开不再调用 DeepSeek；AI 上下文压缩约 40%，各功能输出上限继续下调，正文为空不再自动重发；**内置体验 Key 与 GLM-OCR 识图保持不变，老用户无需重新配置**）+ **主动更新推送**（前台每 30 分钟、切回窗口超过 5 分钟自动检查新版本与公告，同一版本只通知一次）。同时保留 1.0.6 的应用内一键更新与服务器更新源、1.0.5 的 GLM-OCR 识图与主模型省流、1.0.4 的开篇口号 / 测试 Key / 精简菜单 / 选科 / 签到 / 作文本 / AI 分析。当前版本 **1.0.7**。
 
-> 完整功能说明（1.0.2 基线）：[docs/功能说明-1.0.2.md](docs/功能说明-1.0.2.md)；1.0.3–1.0.6 新增内容见下方「1.0.6 更新重点」「1.0.5 更新重点」「首次使用引导与选科」「菜单结构」和「验证记录」。
+> 完整功能说明（1.0.2 基线）：[docs/功能说明-1.0.2.md](docs/功能说明-1.0.2.md)；1.0.3–1.0.7 新增内容见下方「1.0.7 更新重点」「1.0.6 更新重点」「1.0.5 更新重点」「首次使用引导与选科」「菜单结构」和「验证记录」。
+
+## 1.0.7 更新重点
+
+### 1. AI 降本增效（不改体验、不换 Key）
+
+- **默认关闭思考**：`thinkingLevel` 默认由 `low` 改为 `off`；对 1.0.5/1.0.6 老用户做一次性迁移——旧默认 `low` 且没有在设置里主动改过（`thinkingLevelExplicit !== true`）的自动变为 `off`，主动选过 `low` / `high` 的保留。设置页「思考强度」仍可手动切回「低 / 高」，切回后会记录为主动选择。
+- **AI 结果本机缓存复用**（新增 `src/lib/aiCache.js`，localStorage key `shiyi_wrongbook_ai_cache_v1`，最多 60 条、30 天过期）：
+  - 「错题精讲 / 同类题」按题目内容 + 模型配置缓存；「薄弱点分析 / 7 天计划」按错题和成绩数据上下文（排除 `generatedAt`）+ 模型配置缓存。
+  - `AIModal` 打开时先查缓存，命中后直接展示并标注「已复用本机结果，本次未调用 DeepSeek、不消耗 token」，不再自动请求；底部新增「重新生成」按钮，只有点它才重新调用并覆盖缓存。即使用户中途关闭弹窗，已经返回的完整结果也会写入缓存，避免下次重复扣费。
+  - 缓存 key 包含服务商、Base URL、模型、思考强度；换模型或改题目/数据后会自动失效重算。
+- **上下文压缩**（`buildAIContext`）：最近错题 6→4 条、题干摘要 100→80 字、成绩历史 10→5 次、未来考试 8→5 场；单科成绩对象去掉空字段和全空位次。用 24 道示例错题实测，上下文 JSON 从 4329 字符降到 2565 字符（约 −41%）。
+- **输出预算进一步下调**：错题精讲 2000→1500、同类题 1800→1100、薄弱点分析 2400→1800、7 天计划 2000→1500、作文升格 3000→2400；Prompt 增加「全文不超过 N 字 / 不整段复述 JSON」等约束，减少输出 token。
+- **减少无效重试**：正文为空时不再自动重发一次完整请求（输入 token 会重复计费）；只有「思考把 token 用光（finish_reason=length）」且思考开启时，才自动关闭思考补一次。
+- **体验 Key 原样保留**：`TEST_AI_KEYS` 的 DeepSeek / 智谱 Key 未改动，已领取测试 Key 的用户不受影响、无需重新配置；GLM-OCR 默认识图继续走自建服务器，不调用 DeepSeek。
+- 实测参考：同一「薄弱点分析」提示词（24 道示例错题），`deepseek-flash` 低思考输出 2395 tokens（思考 767）→ 关闭思考 1799 tokens（约 −25%）；叠加缓存复用与上下文压缩后，重复打开同一分析为 0 token，首次生成成本也明显下降。以上为单次调用实测，实际花费以 DeepSeek 账单为准。
+
+### 2. 主动更新推送
+
+- `App.jsx` 中自动检查从「启动后 1.2 秒检查一次」升级为：启动检查一次 + **前台每 30 分钟**定时检查（`UPDATE_CHECK_INTERVAL`）+ **窗口重新获得焦点 / 页面回到前台**且距上次检查超过 5 分钟（`UPDATE_FOCUS_GAP`）时检查。
+- 系统通知去重：`loadUpdateMemory` 新增 `notifiedUpdate`、`notifiedNotices`，同一版本 / 同一条公告只发一次系统通知，忽略版本后不再重复提醒；公告横幅仍按原逻辑展示。
+- 1.0.6 及更早版本在下次启动时即可看到 1.0.7 横幅并用「立即更新并重启 / 立即下载并安装」升级；1.0.7 起应用一直开着也能在前台收到新版本提醒（Android 回到前台同样触发）。
 
 ## 1.0.6 更新重点
 
@@ -57,18 +78,18 @@
 
 ## 已打包产物
 
-安装包托管在 [服务器安装包列表](http://221.204.237.61/releases/latest/)（服务器只保留最新版本）；本机 1.0.6 全平台产物在 `release/v1.0.6/`（不进 Git），1.0.5 及更早版本保留在 `release/v1.0.5/`、`release/v1.0.4/` 与 `release/archive/`。
+安装包托管在 [服务器安装包列表](http://221.204.237.61/releases/latest/)（服务器只保留最新版本）；本机 1.0.7 全平台产物在 `release/v1.0.7/`（不进 Git），1.0.6 及更早版本保留在 `release/v1.0.6/`、`release/v1.0.5/`、`release/v1.0.4/` 与 `release/archive/`。
 
 | 平台 | 文件（服务器 /releases/latest/） | 说明 |
 | --- | --- | --- |
-| macOS（Intel） | [Shiyi-1.0.6-macOS-x64.dmg](http://221.204.237.61/releases/latest/Shiyi-1.0.6-macOS-x64.dmg)（[.zip 自动更新用](http://221.204.237.61/releases/latest/Shiyi-1.0.6-macOS-x64.zip)） | 拖入 Applications 即可；旧版可在 App 内一键更新 |
-| Windows（x64） | [Shiyi-1.0.6-Windows-x64.zip](http://221.204.237.61/releases/latest/Shiyi-1.0.6-Windows-x64.zip) | 解压后双击 `拾遗错题本-1.0.6.exe`，免安装 |
-| Android 10+ | [Shiyi-1.0.6-android.apk](http://221.204.237.61/releases/latest/Shiyi-1.0.6-android.apk) | 传到手机，允许安装未知应用后直接安装 |
+| macOS（Intel） | [Shiyi-1.0.7-macOS-x64.dmg](http://221.204.237.61/releases/latest/Shiyi-1.0.7-macOS-x64.dmg)（[.zip 自动更新用](http://221.204.237.61/releases/latest/Shiyi-1.0.7-macOS-x64.zip)） | 拖入 Applications 即可；旧版可在 App 内一键更新 |
+| Windows（x64） | [Shiyi-1.0.7-Windows-x64.zip](http://221.204.237.61/releases/latest/Shiyi-1.0.7-Windows-x64.zip) | 解压后双击 `拾遗错题本-1.0.7.exe`，免安装 |
+| Android 10+ | [Shiyi-1.0.7-android.apk](http://221.204.237.61/releases/latest/Shiyi-1.0.7-android.apk) | 传到手机，允许安装未知应用后直接安装 |
 
 > 各平台的数据相互独立。换端时在「设置 → 导出备份」导出 JSON，再在新端导入即可。API Key 不写入备份。
-> 1.0.5 老用户：打开应用会在顶部看到新版本横幅，点「立即更新并重启」/「立即下载并安装」即可自动升级（1.0.5 用户会打开弹窗，从里面的服务器链接下载 1.0.6；升级到 1.0.6 之后即可一键更新）。数据会保留。
+> 1.0.6 老用户：打开应用顶部会出现「发现新版本 v1.0.7」横幅并收到一次系统通知，点「立即更新并重启 / 立即下载并安装」即可自动升级；1.0.4 / 1.0.5 老用户仍按原方式在弹窗里的服务器链接手动下载一次 1.0.7。数据、体验 Key 都会保留。
 > 如果已经装过旧版：macOS 先完全退出旧版 App 再覆盖安装；Windows 覆盖解压到旧版目录即可；Android 用同一签名的新 APK 直接覆盖安装即可，数据会保留。
-> Windows 版请解压完整 ZIP 后运行文件夹里的 `拾遗错题本-1.0.6.exe`，不要只单独拷贝 exe（需要同目录的 dll、pak、locales、resources）。
+> Windows 版请解压完整 ZIP 后运行文件夹里的 `拾遗错题本-1.0.7.exe`，不要只单独拷贝 exe（需要同目录的 dll、pak、locales、resources）。
 
 ## 立即运行
 
@@ -256,6 +277,7 @@ pnpm test      # 数据/OCR/筛选/统计冒烟测试
 │   │   ├── ocr.js              # Tesseract 初始化、图片压缩、文本分区
 │   │   ├── glmocr.js           # 自建 GLM-OCR 客户端、Markdown 清洗与表格提取
 │   │   ├── examOCR.js          # 成绩单两张表的 Markdown/HTML 解析
+│   │   ├── aiCache.js         # AI 结果本机缓存（命中复用、30 天过期、最多 60 条）
 │   │   ├── updates.js          # 版本比较、更新清单解析与公告过滤（更新源：自建服务器）
 │   │   ├── updater.js          # 应用内更新：平台选择、桌面/Android 桥接与 Web 下载兜底
 │   │   ├── ai.js               # OpenAI 兼容 API 封装、思考强度与 Prompt
@@ -273,8 +295,9 @@ pnpm test      # 数据/OCR/筛选/统计冒烟测试
 ├── scripts                     # 冒烟测试、make-ico、macOS / Windows / Android 打包脚本
 ├── sync-server                 # 自建跨端同步服务（Python 标准库）
 ├── release                     # 打包产物（不进仓库）
-│   ├── v1.0.6                  # 当前版全平台成品：DMG / ZIP / Windows ZIP / APK / 安装说明
-│   ├── v1.0.5                  # 上一版全平台成品
+│   ├── v1.0.7                  # 当前版全平台成品：DMG / ZIP / Windows ZIP / APK / 安装说明
+│   ├── v1.0.6                  # 上一版全平台成品
+│   ├── v1.0.5                  # 更早版本全平台成品
 │   ├── v1.0.4                  # 更早版本全平台成品
 │   └── archive                 # 旧版本归档：v1.0.2 / v1.0.3
 └── docs                        # 功能说明、项目介绍图、GIT上传说明与 screenshots/ 截图
@@ -295,7 +318,7 @@ pnpm test      # 数据/OCR/筛选/统计冒烟测试
 
 ### macOS（Intel）
 
-产物：`release/v1.0.6/拾遗错题本-1.0.6-macOS-x64.dmg`、`.zip`。
+产物：`release/v1.0.7/拾遗错题本-1.0.7-macOS-x64.dmg`、`.zip`。
 
 ```bash
 ./scripts/build-macos.sh
@@ -305,7 +328,7 @@ pnpm test      # 数据/OCR/筛选/统计冒烟测试
 
 ### Windows（x64）
 
-产物：`release/v1.0.6/拾遗错题本-1.0.6-Windows-x64.zip`（解压后双击 `拾遗错题本-1.0.6.exe`，免安装）。
+产物：`release/v1.0.7/拾遗错题本-1.0.7-Windows-x64.zip`（解压后双击 `拾遗错题本-1.0.7.exe`，免安装）。
 
 ```bash
 ./scripts/build-windows.sh
@@ -315,7 +338,7 @@ pnpm test      # 数据/OCR/筛选/统计冒烟测试
 
 ### Android（10+）
 
-产物：`release/v1.0.6/拾遗错题本-1.0.6-android.apk`（versionCode 7，versionName 1.0.6，minSdk 29，targetSdk 34）。
+产物：`release/v1.0.7/拾遗错题本-1.0.7-android.apk`（versionCode 8，versionName 1.0.7，minSdk 29，targetSdk 34）。
 
 ```bash
 ANDROID_SDK_ROOT=/path/to/android-sdk JAVA_HOME=/path/to/jdk17 ./scripts/build-android.sh
@@ -371,6 +394,7 @@ ANDROID_SDK_ROOT=/path/to/android-sdk JAVA_HOME=/path/to/jdk17 ./scripts/build-a
 - 1.0.4：开篇口号动效、测试 Key 一键填入 DeepSeek 主模型 + 智谱 GLM-4V-Flash 识图并保存到设置、精简后的桌面侧栏 / 移动端「更多」面板实测通过；macOS（1.0.4、ad-hoc 签名通过）、Windows（PE32+ x64、`拾遗错题本-1.0.4.exe`、内置 1.0.4）、Android（versionCode 5 / versionName 1.0.4、v3 签名）全平台产物汇总至 `release/v1.0.4/` 并校验通过。
 - 1.0.5：自建 GLM-OCR 网关（nginx `/glmocr/parse` + Bearer Token + CORS）实测健康检查、401 鉴权、OPTIONS 预检与公网识别；成绩单测试图 8.3 秒返回两张完整表格；`parseExamTablesFromMarkdown` 解析分数/位次/分差/等级分/班级均分通过；浏览器实测设置页「测试识图」返回 `TEST 123`、DeepSeek `deepseek-flash` + 关闭思考「测试连接」返回正常；联网更新公告横幅与弹窗在浏览器实测显示、已读后不再重复；`node scripts/smoke.mjs` 新增 DeepSeek 思考强度参数、GLM-OCR Markdown/表格、成绩单解析、版本比较与公告过滤测试通过；`vite build` 通过。
 - 1.0.6：更新源改为自建服务器（`updates.json` 与 `/releases/latest/` 实测 200、CORS、Range 206、文件大小与 SHA-256 和本地一致）；服务器安装包目录只保留 1.0.6 四个包；`node scripts/smoke.mjs` 新增平台选包、更新按钮文案、桥接检测与 1.0.6 公告过滤测试通过；`vite build` 通过；macOS 更新替换脚本用临时假 `.app` 验证「旧目录 → 备份、新应用替换、打开新版本、清理临时目录」通过；Android APK 构建通过（versionCode 7 / versionName 1.0.6、v3 签名、含 `REQUEST_INSTALL_PACKAGES` 与 `ApkProvider`）；Windows ZIP 与 macOS DMG/ZIP 已生成。Windows 更新脚本与 Android 真机安装流程未在对应设备上实机验证。
+- 1.0.7：`node scripts/smoke.mjs` 新增默认关闭思考 / 旧默认 low→off 迁移 / 主动设置保留、AI 缓存写入读取删除过期与 60 条裁剪、上下文条数裁剪、通知已读去重字段、更新检查间隔与 1.0.7 公告过滤测试通过；`vite build` 通过；24 道示例错题上下文 JSON 由 4329 字符降到 2565 字符（约 −41%）；同一分析提示词实测低思考 2395 completion tokens（思考 767）→ 关闭思考 1799 tokens。
 
 ## 已知边界
 
@@ -382,6 +406,7 @@ ANDROID_SDK_ROOT=/path/to/android-sdk JAVA_HOME=/path/to/jdk17 ./scripts/build-a
 - 联网更新与一键更新依赖自建服务器 `221.204.237.61` 的 `updates.json` 与 `/releases/latest/` 可达（HTTP，未上 HTTPS）；完全离线或更新源被拦截时自动检查静默失败，不影响使用。
 - 应用内一键更新：桌面端要求应用目录可写（放在只读目录 / 无权限位置会提示改用手动下载）；macOS 自动更新使用 ZIP 包（DMG 仅用于首次安装）；Android 首次需在系统设置中“允许安装未知应用”，之后会拉起系统安装界面由用户确认；Web 浏览器版只能下载安装包，无法自动安装。
 - 服务器采用 HTTP 明文提供更新清单与安装包，且未做安装包签名校验（macOS 为 ad-hoc 签名、Windows 未签名、Android 为自签名）；请仅在可信网络下使用，并避免在服务器上存放其他敏感内容。
+- 1.0.7 为了不影响 1.0.4–1.0.6 老用户，仍保留内置体验 Key（DeepSeek / 智谱）；该 Key 写在客户端代码中，任何拿到安装包的人都能看到。公开仓库 / 外发安装包时请勿把仓库保持 Public，建议后续把体验额度迁到自建服务器代理（限流 + 每日上限）后再移除内置 Key。
 - 作文 OCR 对手写长文可能因视觉模型输出上限截断；建议分段识别或换用长输出模型。AI 升格只提供文本建议，不替代老师的最终判断。
 - 各平台数据独立存储；换端可用「设置 → 导出备份」JSON，或启用自建跨端同步。
 - 跨端同步需要一台在线的同步服务（通常就是你的 Mac）；同步不含删除操作，删除后用覆盖同步。

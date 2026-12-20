@@ -72,14 +72,25 @@ function idbClear() {
 function mergeSettings(settings = {}) {
   const profile = { ...DEFAULT_SETTINGS.profile, ...(settings.profile || {}) };
   profile.electives = normalizeElectives(profile.electives);
+  const storedAi = settings.ai || {};
+  const rawLevel = ['off', 'low', 'high'].includes(storedAi.thinkingLevel) ? storedAi.thinkingLevel : '';
+  // 1.0.7：旧版默认「低思考」在没有被用户主动改过时迁移为「关闭」；主动选过的保留
+  const thinkingLevel =
+    storedAi.thinkingLevelExplicit === true
+      ? rawLevel || 'off'
+      : rawLevel === 'low'
+        ? 'off'
+        : rawLevel || DEFAULT_SETTINGS.ai.thinkingLevel;
   return {
     ...DEFAULT_SETTINGS,
     ...settings,
     profile,
     ai: {
       ...DEFAULT_SETTINGS.ai,
-      ...(settings.ai || {}),
-      features: { ...DEFAULT_SETTINGS.ai.features, ...(settings.ai?.features || {}) },
+      ...storedAi,
+      thinkingLevel,
+      thinkingLevelExplicit: storedAi.thinkingLevelExplicit === true,
+      features: { ...DEFAULT_SETTINGS.ai.features, ...(storedAi.features || {}) },
     },
     paper: { ...DEFAULT_SETTINGS.paper, ...(settings.paper || {}) },
     sync: { ...DEFAULT_SETTINGS.sync, ...(settings.sync || {}) },

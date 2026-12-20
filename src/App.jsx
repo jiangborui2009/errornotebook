@@ -29,7 +29,7 @@ import { dueQuestions, nextReviewDate, subjectStats } from './lib/stats.js';
 import { daysToExam, formatDate, uid } from './lib/format.js';
 import { aiStatus, isAIReady } from './lib/ai.js';
 import { mergeSnapshots, syncNow } from './lib/sync.js';
-import { APP_VERSION, checkForUpdates, loadUpdateMemory, saveUpdateMemory } from './lib/updates.js';
+import { APP_VERSION, UPDATE_CHECK_INTERVAL, UPDATE_FOCUS_GAP, checkForUpdates, loadUpdateMemory, saveUpdateMemory } from './lib/updates.js';
 import { runInAppUpdate } from './lib/updater.js';
 import { activeSubjectsFor, normalizeElectives } from './data/taxonomy.js';
 
@@ -88,7 +88,6 @@ export default function App() {
   const [updateModal, setUpdateModal] = useState(null);
   const [dismissedUpdate, setDismissedUpdate] = useState(() => loadUpdateMemory().dismissedUpdate || '');
   const [seenNotices, setSeenNotices] = useState(() => loadUpdateMemory().seenNotices || []);
-  const updateCheckStarted = useRef(false);
   const storageErrorShown = React.useRef(false);
 
   const questions = db.questions;
@@ -213,10 +212,17 @@ export default function App() {
         }
       } else if (result.hasUpdate || result.notices.length > 0) {
         const firstNotice = result.notices[0];
+        // 1.0.7：前台定时/聚焦检查也要推送，但同一版本、同一条公告只发一次系统通知
+        const memory = loadUpdateMemory();
         if (result.hasUpdate) {
-          pushSystemNotice(`拾遗错题本 v${result.feed.latest} 可用`, result.feed.notes?.[0] || '点击查看更新内容');
-        } else if (firstNotice) {
+          const latest = result.feed.latest;
+          if (memory.notifiedUpdate !== latest && memory.dismissedUpdate !== latest) {
+            pushSystemNotice(`拾遗错题本 v${latest} 可用`, result.feed.notes?.[0] || '点击查看更新内容');
+            saveUpdateMemory({ notifiedUpdate: latest });
+          }
+        } else if (firstNotice && !(memory.notifiedNotices || []).includes(firstNotice.id)) {
           pushSystemNotice(firstNotice.title, firstNotice.body || '');
+          saveUpdateMemory({ notifiedNotices: Array.from(new Set([...(memory.notifiedNotices || []), firstNotice.id])) });
         }
       }
       return result;
@@ -722,13 +728,31 @@ export default function App() {
 
   useEffect(() => {
     if (!ready || loadError) return undefined;
-    if (updateCheckStarted.current) return undefined;
     if (settings.updates?.autoCheck === false) return undefined;
-    updateCheckStarted.current = true;
-    const timer = setTimeout(() => {
+    // 1.0.7 主动推送：启动后检查一次；前台每 30 分钟检查一次；回到前台且距上次检查超过 5 分钟也检查一次
+    let lastCheck = 0;
+    const runAutoCheck = () => {
+      const now = Date.now();
+      if (now - lastCheck < 1500) return;
+      lastCheck = now;
       runUpdateCheck({ manual: false });
-    }, 1200);
-    return () => clearTimeout(timer);
+    };
+    const firstTimer = setTimeout(runAutoCheck, 1200);
+    const interval = setInterval(runAutoCheck, UPDATE_CHECK_INTERVAL);
+    const onFocus = () => {
+      if (Date.now() - lastCheck >= UPDATE_FOCUS_GAP) runAutoCheck();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') onFocus();
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      clearTimeout(firstTimer);
+      clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, loadError, settings.updates?.autoCheck]);
 

@@ -1,8 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from './Icon.jsx';
 import { Badge, Button, Modal } from './ui.jsx';
 import Markdown from './Markdown.jsx';
 import { analyzeWeakness, explainQuestion, generateReviewPlan, generateSimilarQuestions, isAIReady } from '../lib/ai.js';
+import { buildAIContext } from '../lib/stats.js';
+import { makeCacheKey, readAICache, removeAICache, writeAICache } from '../lib/aiCache.js';
 import { knowledgeName, subjectInfo } from '../lib/format.js';
 
 const ACTION_META = {
@@ -17,6 +19,8 @@ export default function AIModal({ open, action, ai, questions, settings, exams =
   const [result, setResult] = useState('');
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
+  const [fromCache, setFromCache] = useState(false);
+  const requestSeq = useRef(0);
   const ready = isAIReady(ai);
   const type = action?.type || 'explain';
   const featureKey = type === 'explain' ? 'explain' : type === 'similar' ? 'similar' : type === 'analysis' ? 'analysis' : 'plan';
@@ -24,53 +28,89 @@ export default function AIModal({ open, action, ai, questions, settings, exams =
   const meta = ACTION_META[type] || ACTION_META.explain;
   const actionKey = `${type}-${action?.question?.id || action?.focusSubject || 'all'}-${open ? 'open' : 'closed'}`;
 
+  // 1.0.7：相同题目 / 相同数据状态 + 相同模型配置 → 命中同一个缓存 key，避免重复扣费
+  const cacheKey = useMemo(() => {
+    if (!open || !action) return '';
+    const modelTag = [ai?.provider, ai?.baseUrl, ai?.model, ai?.thinkingLevel || 'off'].join('|');
+    if (type === 'explain' || type === 'similar') {
+      const q = action.question || {};
+      const fields =
+        type === 'explain'
+          ? [q.id, q.subject, q.knowledge, q.knowledgeName, q.difficulty, q.stars, q.mistakeType, q.stem, q.answer, q.myAnswer, q.analysis, q.wrongReason]
+          : [q.id, q.subject, q.knowledge, q.knowledgeName, q.difficulty, q.stem, q.answer];
+      return `ai:${type}:${makeCacheKey([modelTag, ...fields])}`;
+    }
+    const ctx = buildAIContext(questions, settings, exams, examPlan);
+    const stable = { ...ctx };
+    delete stable.generatedAt;
+    return `ai:${type}:${makeCacheKey([modelTag, type === 'analysis' ? action.focusSubject || 'all' : 'all', JSON.stringify(stable)])}`;
+  }, [open, type, action, questions, settings, exams, examPlan, ai?.provider, ai?.baseUrl, ai?.model, ai?.thinkingLevel]);
+
+  async function runRequest() {
+    if (type === 'explain') return explainQuestion(ai, action.question);
+    if (type === 'similar') return generateSimilarQuestions(ai, action.question);
+    if (type === 'analysis') return analyzeWeakness(ai, questions, settings, action.focusSubject || 'all', exams, examPlan);
+    return generateReviewPlan(ai, questions, settings, exams, examPlan);
+  }
+
   useEffect(() => {
-    if (!open || !action) return;
+    if (!open || !action) {
+      requestSeq.current += 1;
+      setLoading(false);
+      return undefined;
+    }
+    const seq = ++requestSeq.current;
     setResult('');
     setError('');
     setSaved(false);
-    if (!ready || !featureEnabled) return;
-    let cancelled = false;
+    setFromCache(false);
+    setLoading(false);
+    if (!ready || !featureEnabled) return undefined;
+    const cached = cacheKey ? readAICache(cacheKey) : null;
+    if (cached && cached.content) {
+      setResult(cached.content);
+      setFromCache(true);
+      return undefined;
+    }
     setLoading(true);
-    const run = async () => {
-      try {
-        let res;
-        if (type === 'explain') res = await explainQuestion(ai, action.question);
-        else if (type === 'similar') res = await generateSimilarQuestions(ai, action.question);
-        else if (type === 'analysis') res = await analyzeWeakness(ai, questions, settings, action.focusSubject || 'all', exams, examPlan);
-        else res = await generateReviewPlan(ai, questions, settings, exams, examPlan);
-        if (!cancelled) setResult(res.content);
-      } catch (err) {
-        if (!cancelled) setError(err.message || 'AI 请求失败');
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
+    runRequest()
+      .then((res) => {
+        // 即使用户中途关闭弹窗，已经产生的完整结果也写入缓存，下次打开不再重复扣费
+        if (cacheKey && res.content) writeAICache(cacheKey, { content: res.content, type });
+        if (requestSeq.current !== seq) return;
+        setResult(res.content);
+      })
+      .catch((err) => {
+        if (requestSeq.current === seq) setError(err.message || 'AI 请求失败');
+      })
+      .finally(() => {
+        if (requestSeq.current === seq) setLoading(false);
+      });
+    return () => {
+      requestSeq.current += 1;
     };
-    run();
-    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, actionKey, ready, featureEnabled]);
+  }, [open, actionKey, ready, featureEnabled, cacheKey]);
 
-  function retry() {
+  async function regenerate() {
+    if (!ready || !featureEnabled) return;
+    if (cacheKey) removeAICache(cacheKey);
+    const seq = ++requestSeq.current;
     setResult('');
     setError('');
-    if (!ready || !featureEnabled) return;
+    setSaved(false);
+    setFromCache(false);
     setLoading(true);
-    const run = async () => {
-      try {
-        let res;
-        if (type === 'explain') res = await explainQuestion(ai, action.question);
-        else if (type === 'similar') res = await generateSimilarQuestions(ai, action.question);
-        else if (type === 'analysis') res = await analyzeWeakness(ai, questions, settings, action.focusSubject || 'all', exams, examPlan);
-        else res = await generateReviewPlan(ai, questions, settings, exams, examPlan);
-        setResult(res.content);
-      } catch (err) {
-        setError(err.message || 'AI 请求失败');
-      } finally {
-        setLoading(false);
-      }
-    };
-    run();
+    try {
+      const res = await runRequest();
+      if (cacheKey && res.content) writeAICache(cacheKey, { content: res.content, type });
+      if (requestSeq.current !== seq) return;
+      setResult(res.content);
+    } catch (err) {
+      if (requestSeq.current === seq) setError(err.message || 'AI 请求失败');
+    } finally {
+      if (requestSeq.current === seq) setLoading(false);
+    }
   }
 
   async function copyResult() {
@@ -102,6 +142,7 @@ export default function AIModal({ open, action, ai, questions, settings, exams =
           <>
             <span className="entry-footer-note"><Icon name="shield" size={14} /> 回答由第三方模型生成，请核对</span>
             <div className="entry-footer-actions">
+              <Button variant="ghost" icon="refresh" onClick={regenerate} disabled={loading}>重新生成</Button>
               <Button variant="ghost" icon="copy" onClick={copyResult}>复制</Button>
               {type === 'explain' || type === 'similar' ? (
                 <Button
@@ -181,9 +222,16 @@ export default function AIModal({ open, action, ai, questions, settings, exams =
             <p>{error}</p>
           </div>
           <div className="ai-error__actions">
-            <Button size="sm" variant="secondary" icon="refresh" onClick={retry}>重试</Button>
+            <Button size="sm" variant="secondary" icon="refresh" onClick={regenerate}>重试</Button>
             <Button size="sm" variant="ghost" onClick={onNeedConfig}>检查配置</Button>
           </div>
+        </div>
+      )}
+
+      {ready && !loading && fromCache && result && (
+        <div className="ai-cache-note">
+          <Icon name="database" size={14} />
+          <span>已复用本机上次结果，本次未调用 DeepSeek、不消耗 token；需要最新内容可点「重新生成」。</span>
         </div>
       )}
 

@@ -2692,3 +2692,24 @@ input[type="date"] { color-scheme: light; }
 @media (max-width: 720px) {
   .update-banner__actions { flex-wrap: wrap; }
 }
+
+/* =========================================================
+   1.0.7 AI 结果缓存提示 / 省流说明
+   ========================================================= */
+.ai-cache-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  border: 1px solid #cfe2d3;
+  border-radius: 8px;
+  background: #f1f8f2;
+  color: #35704a;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.ai-cache-note svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}

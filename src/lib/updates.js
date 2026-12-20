@@ -1,11 +1,12 @@
-// 拾遗错题本：联网检查更新与推送公告（1.0.6）
+// 拾遗错题本：联网检查更新与推送公告（1.0.7）
 // 更新源是自建服务器上的 updates.json（JSON 静态文件），安装包同样由自建服务器托管。
-export const APP_VERSION = '1.0.6';
+export const APP_VERSION = '1.0.7';
 export const UPDATE_SERVER = 'http://221.204.237.61';
 export const RELEASES_PAGE = `${UPDATE_SERVER}/releases/latest/`;
 export const UPDATE_FEED_URLS = [`${UPDATE_SERVER}/updates.json`];
 export const UPDATE_STORAGE_KEY = 'shiyi_wrongbook_updates_v1';
-export const UPDATE_CHECK_INTERVAL = 6 * 60 * 60 * 1000;
+export const UPDATE_CHECK_INTERVAL = 30 * 60 * 1000;
+export const UPDATE_FOCUS_GAP = 5 * 60 * 1000;
 
 export function normalizeVersion(value) {
   return String(value ?? '')
@@ -131,13 +132,21 @@ export async function fetchUpdateFeed({ urls, timeout = 8000 } = {}) {
 }
 
 export function loadUpdateMemory() {
-  const empty = { seenNotices: [], dismissedUpdate: '', lastCheckAt: 0 };
+  const empty = {
+    seenNotices: [],
+    notifiedNotices: [],
+    dismissedUpdate: '',
+    notifiedUpdate: '',
+    lastCheckAt: 0,
+  };
   try {
     if (typeof localStorage === 'undefined') return empty;
     const parsed = JSON.parse(localStorage.getItem(UPDATE_STORAGE_KEY) || '{}');
     return {
       seenNotices: Array.isArray(parsed.seenNotices) ? parsed.seenNotices.map(String) : [],
+      notifiedNotices: Array.isArray(parsed.notifiedNotices) ? parsed.notifiedNotices.map(String) : [],
       dismissedUpdate: String(parsed.dismissedUpdate || ''),
+      notifiedUpdate: String(parsed.notifiedUpdate || ''),
       lastCheckAt: Number(parsed.lastCheckAt) || 0,
     };
   } catch {

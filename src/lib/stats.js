@@ -253,14 +253,14 @@ export function buildAIContext(questions, settings, exams = [], examPlan = []) {
   const errors = errorTypeStats(questions);
   const recent = [...questions]
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
-    .slice(0, 6)
+    .slice(0, 4)
     .map((q) => ({
       subject: subjectName(q.subject),
       knowledge: q.knowledgeName || q.knowledge,
       difficulty: q.difficulty,
       stars: q.stars,
       mistakeType: q.mistakeType,
-      stem: q.stem.slice(0, 100),
+      stem: q.stem.slice(0, 80),
     }));
   const today = startOfDay(new Date()).getTime();
   const numberOrNull = (value) => {
@@ -276,7 +276,7 @@ export function buildAIContext(questions, settings, exams = [], examPlan = []) {
   });
   const examHistory = [...(exams || [])]
     .sort((a, b) => String(b.date || b.createdAt || '').localeCompare(String(a.date || a.createdAt || '')))
-    .slice(0, 10)
+    .slice(0, 5)
     .map((exam) => {
       const subjectScores = {};
       SUBJECTS.forEach((subject) => {
@@ -295,7 +295,7 @@ export function buildAIContext(questions, settings, exams = [], examPlan = []) {
           cell.teachingAverage != null ||
           cell.teachingHighest != null;
         if (!hasData) return;
-        subjectScores[subjectName(subject.id)] = {
+        const entry = {
           score,
           gradedScore: graded,
           effectiveScore: graded != null ? graded : score,
@@ -308,6 +308,15 @@ export function buildAIContext(questions, settings, exams = [], examPlan = []) {
           teachingAverage: numberOrNull(cell.teachingAverage),
           teachingHighest: numberOrNull(cell.teachingHighest),
         };
+        // 1.0.7：去掉空字段，压缩发给模型的上下文
+        const compact = {};
+        Object.keys(entry).forEach((key) => {
+          const value = entry[key];
+          if (value == null || value === '') return;
+          if (key === 'ranks' && Object.values(value).every((item) => item == null)) return;
+          compact[key] = value;
+        });
+        subjectScores[subjectName(subject.id)] = compact;
       });
       const totalScore = exam.totalScore != null && exam.totalScore !== '' ? Number(exam.totalScore) : null;
       const totalFull = exam.totalFull != null && exam.totalFull !== '' ? Number(exam.totalFull) : null;
@@ -340,7 +349,7 @@ export function buildAIContext(questions, settings, exams = [], examPlan = []) {
     })
     .filter((plan) => plan.daysUntil == null || plan.daysUntil >= 0)
     .sort((a, b) => String(a.date || '9999').localeCompare(String(b.date || '9999')))
-    .slice(0, 8);
+    .slice(0, 5);
 
   return {
     generatedAt: new Date().toISOString(),

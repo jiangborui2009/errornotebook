@@ -22,18 +22,32 @@ import {
   isGlmOcrReady,
   isVisionReady,
   maxTokensFor,
+  migrateThinkingLevel,
+  normalizeThinkingLevel,
 } from '../src/lib/ai.js';
 import { GLMOCR_DEFAULT_URL, cleanGlmOcrMarkdown, extractTables } from '../src/lib/glmocr.js';
 import { parseExamTablesFromMarkdown } from '../src/lib/examOCR.js';
 import {
   APP_VERSION,
   RELEASES_PAGE,
+  UPDATE_CHECK_INTERVAL,
   UPDATE_FEED_URLS,
+  UPDATE_FOCUS_GAP,
   compareVersions,
   filterActiveNotices,
   isNewerVersion,
+  loadUpdateMemory,
   parseUpdateFeed,
+  saveUpdateMemory,
 } from '../src/lib/updates.js';
+import {
+  aiCacheStats,
+  clearAICache,
+  makeCacheKey,
+  readAICache,
+  removeAICache,
+  writeAICache,
+} from '../src/lib/aiCache.js';
 import {
   detectUpdateEnvironment,
   selectInstallUrl,
@@ -188,6 +202,7 @@ const summary = autoWeakSummary(questions);
 assert.ok(summary.text.includes('高频错因'), '自动薄弱总结应包含错因');
 const context = buildAIContext(questions, db.settings);
 assert.equal(context.weakKnowledge.length, 6, 'AI 上下文应包含前 6 个薄弱知识');
+assert.equal(context.recentQuestions.length, 4, 'AI 上下文最近错题最多 4 条');
 assert.equal(context.trend.length, 6, 'AI 上下文应包含 6 个月趋势');
 assert.deepEqual(context.examHistory, [], '没有成绩时上下文应为空');
 assert.deepEqual(context.upcomingExams, [], '没有考试安排时上下文应为空');
@@ -217,6 +232,10 @@ assert.equal(examContext.examHistory.length, 1, 'AI 上下文应包含考试成�
 assert.equal(examContext.examHistory[0].scoreRate, 80, '总分得分率应计算正确');
 assert.equal(examContext.examHistory[0].subjects['数学'].score, 120, '单科成绩应进入上下文');
 assert.equal(examContext.upcomingExams.length, 1, 'AI 上下文应包含未来考试安排');
+const manyExams = Array.from({ length: 8 }, (_, i) => ({ ...examFixture, id: `e_many_${i}`, date: `2026-02-0${i + 1}` }));
+const trimmedExamContext = buildAIContext(questions, db.settings, manyExams, []);
+assert.equal(trimmedExamContext.examHistory.length, 5, 'AI 上下文最多带入 5 次考试成绩');
+assert.equal(trimmedExamContext.examHistory[0].subjects['数学'].score, 120);
 assert.ok(examContext.upcomingExams[0].daysUntil > 0, '未来考试应计算剩余天数');
 
 const syncMerged = mergeSnapshots(
@@ -324,14 +343,15 @@ assert.equal(filled.enabled, true);
 assert.equal(filled.model, 'deepseek-flash', '测试 Key 主模型应为 deepseek-flash');
 assert.equal(filled.ocrProvider, 'glmocr', '测试 Key 应默认走 GLM-OCR');
 assert.equal(filled.glmocrUrl, GLMOCR_DEFAULT_URL);
-assert.equal(filled.thinkingLevel, 'low', '测试 Key 应默认低思考');
+assert.equal(filled.thinkingLevel, 'off', '1.0.7 测试 Key 默认关闭思考');
 const ocrAi = { enabled: true, provider: 'deepseek', baseUrl: 'https://api.deepseek.com/v1', apiKey: 'k', model: 'deepseek-flash', ocrProvider: 'glmocr', glmocrUrl: GLMOCR_DEFAULT_URL, glmocrToken: 't' };
 assert.equal(isGlmOcrReady(ocrAi), true, 'GLM-OCR 配置齐全应就绪');
 assert.equal(activeOcrEngine(ocrAi), 'glmocr', '默认识图引擎应为 GLM-OCR');
 assert.equal(activeOcrEngine({ ...ocrAi, ocrProvider: 'vision', visionProvider: 'zhipu', visionBaseUrl: 'https://open.bigmodel.cn/api/paas/v4', visionApiKey: 'k', visionModel: 'glm-4v-flash' }), 'vision', '切到 AI 视觉模型应生效');
 assert.equal(activeOcrEngine({ ...ocrAi, enabled: false }), '', 'AI 关闭时识图不可用');
 assert.equal(db.settings.ai.ocrProvider, 'glmocr', '新用户默认识图引擎应为 GLM-OCR');
-assert.equal(db.settings.ai.thinkingLevel, 'low', '新用户默认思考强度为低');
+assert.equal(db.settings.ai.thinkingLevel, 'off', '1.0.7 新用户默认思考强度为关闭');
+assert.equal(db.settings.ai.thinkingLevelExplicit, false, '新用户默认未主动设置思考强度');
 assert.equal(db.settings.updates.autoCheck, true, '新用户默认开启自动检查更新');
 
 const cleaned = cleanGlmOcrMarkdown('## 题目\n**已知** x^2 &amp; y\n<table border="1"><tr><td>A</td><td>B</td></tr><tr><td>1</td><td>2</td></tr></table>');
@@ -388,14 +408,16 @@ assert.equal(isNewerVersion('1.0.5', '1.0.5'), false);
 const feedRaw = JSON.parse(fs.readFileSync(new URL('../updates.json', import.meta.url), 'utf8'));
 const feed = parseUpdateFeed(feedRaw);
 assert.equal(feed.latest, APP_VERSION, 'updates.json 的 latest 应与 APP_VERSION 一致');
-assert.equal(feed.latest, '1.0.6');
+assert.equal(feed.latest, '1.0.7');
 assert.ok(feed.notes.length >= 3, '更新说明应至少 3 条');
 assert.ok(feed.downloads.macos && feed.downloads.macosZip && feed.downloads.windows && feed.downloads.android, '应包含三端下载地址');
-assert.deepEqual(UPDATE_FEED_URLS, ['http://221.204.237.61/updates.json'], '1.0.6 更新源应只使用自建服务器');
+assert.deepEqual(UPDATE_FEED_URLS, ['http://221.204.237.61/updates.json'], '更新源应只使用自建服务器');
+assert.equal(UPDATE_CHECK_INTERVAL, 30 * 60 * 1000, '前台每 30 分钟检查一次更新');
+assert.equal(UPDATE_FOCUS_GAP, 5 * 60 * 1000, '切回前台超过 5 分钟重新检查');
 assert.equal(RELEASES_PAGE, 'http://221.204.237.61/releases/latest/');
 for (const key of ['macos', 'macosZip', 'windows', 'android']) {
   assert.ok(feed.downloads[key].startsWith('http://221.204.237.61/releases/latest/'), `${key} 下载地址应指向自建服务器`);
-  assert.ok(feed.downloads[key].includes('1.0.6'), `${key} 下载地址应包含版本号`);
+  assert.ok(feed.downloads[key].includes('1.0.7'), `${key} 下载地址应包含版本号`);
 }
 
 // 1.0.6 应用内更新：平台选择与按钮文案
@@ -418,11 +440,59 @@ const envNode = detectUpdateEnvironment(null);
 assert.equal(envNode.desktop, false, '无桌面桥接时不能自动更新');
 assert.equal(envNode.android, false, '无 Android 桥接时不能自动更新');
 
-const notices = filterActiveNotices(feed.notices, { seen: [], version: '1.0.6', now: Date.parse('2026-12-20T00:00:00Z') });
-assert.equal(notices.length, 1, '1.0.6 用户应看到一次升级公告');
-assert.equal(filterActiveNotices(feed.notices, { seen: ['v1.0.6-upgrade'], version: '1.0.6', now: Date.parse('2026-12-20T00:00:00Z') }).length, 0, '读过的公告不应重复推送');
-assert.equal(filterActiveNotices(feed.notices, { seen: [], version: '1.0.6', now: Date.parse('2027-07-01T00:00:00Z') }).length, 0, '过期公告不应推送');
-assert.equal(filterActiveNotices(feed.notices, { seen: [], version: '1.0.5', now: Date.parse('2026-12-20T00:00:00Z') }).length, 0, '低于 minVersion 不推送');
+const notices = filterActiveNotices(feed.notices, { seen: [], version: '1.0.7', now: Date.parse('2026-12-20T00:00:00Z') });
+assert.equal(notices.length, 1, '1.0.7 用户应看到一次升级公告');
+assert.equal(filterActiveNotices(feed.notices, { seen: ['v1.0.7-upgrade'], version: '1.0.7', now: Date.parse('2026-12-20T00:00:00Z') }).length, 0, '读过的公告不应重复推送');
+assert.equal(filterActiveNotices(feed.notices, { seen: [], version: '1.0.7', now: Date.parse('2027-07-01T00:00:00Z') }).length, 0, '过期公告不应推送');
+assert.equal(filterActiveNotices(feed.notices, { seen: [], version: '1.0.6', now: Date.parse('2026-12-20T00:00:00Z') }).length, 0, '低于 minVersion 不推送');
+
+// ===== 1.0.7：降本改造（默认关闭思考、缓存复用、通知去重） =====
+assert.equal(normalizeThinkingLevel(undefined), 'off', '未设置时思考强度应回落为关闭');
+assert.equal(normalizeThinkingLevel('weird'), 'off', '非法思考强度应回落为关闭');
+assert.equal(migrateThinkingLevel({ thinkingLevel: 'low' }), 'off', '旧版默认 low 未主动设置应迁移为 off');
+assert.equal(migrateThinkingLevel({ thinkingLevel: 'low', thinkingLevelExplicit: true }), 'low', '用户主动选的 low 应保留');
+assert.equal(migrateThinkingLevel({ thinkingLevel: 'high' }), 'high', '旧版 high 应保留');
+assert.equal(migrateThinkingLevel({}), 'off', '没有设置应默认 off');
+assert.deepEqual(
+  buildThinkingPayload({ provider: 'deepseek', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-flash', thinkingLevel: 'off' }),
+  { thinking: { type: 'disabled' } },
+  '默认配置应发送关闭思考',
+);
+assert.ok(feed.notes[0].includes('缓存'), '1.0.7 更新说明应提到 AI 结果缓存');
+
+const mockStore = new Map();
+const mockStorage = {
+  getItem: (key) => (mockStore.has(key) ? mockStore.get(key) : null),
+  setItem: (key, value) => { mockStore.set(key, String(value)); },
+  removeItem: (key) => { mockStore.delete(key); },
+};
+Object.defineProperty(globalThis, 'localStorage', { value: mockStorage, configurable: true, writable: true });
+clearAICache();
+const cacheKey1 = makeCacheKey(['deepseek|flash|off', 'q1']);
+assert.equal(cacheKey1, makeCacheKey(['deepseek|flash|off', 'q1']), '相同输入缓存 key 应稳定');
+assert.notEqual(cacheKey1, makeCacheKey(['deepseek|flash|off', 'q2']), '不同输入缓存 key 应不同');
+assert.equal(readAICache(cacheKey1), null, '未写入时缓存为空');
+writeAICache(cacheKey1, { content: '缓存的精讲结果', type: 'explain', savedAt: 1000 });
+assert.equal(readAICache(cacheKey1, 2000).content, '缓存的精讲结果', '缓存应可读取');
+assert.equal(writeAICache('', { content: 'x' }), false, '空 key 不应写入缓存');
+removeAICache(cacheKey1);
+assert.equal(readAICache(cacheKey1, 2000), null, 'remove 后缓存应失效');
+writeAICache(cacheKey1, { content: '过期结果', savedAt: 1000 });
+assert.equal(readAICache(cacheKey1, 1000 + 31 * 24 * 3600 * 1000), null, '超过 30 天的缓存应失效');
+for (let i = 0; i < 75; i++) writeAICache(`key_${i}`, { content: `内容 ${i}`, savedAt: 5000 + i });
+assert.ok(aiCacheStats(9000).count <= 60, '缓存条目应被裁剪到 60 条以内');
+assert.equal(readAICache('key_0', 9000), null, '最旧的缓存应被淘汰');
+assert.ok(readAICache('key_74', 9000), '最新的缓存应保留');
+
+mockStore.clear();
+saveUpdateMemory({ notifiedUpdate: '1.0.7', notifiedNotices: ['notice_a'] });
+const updateMemory = loadUpdateMemory();
+assert.equal(updateMemory.notifiedUpdate, '1.0.7', '应记录已通知的版本');
+assert.deepEqual(updateMemory.notifiedNotices, ['notice_a'], '应记录已通知的公告');
+saveUpdateMemory({ dismissedUpdate: '1.0.7' });
+assert.equal(loadUpdateMemory().dismissedUpdate, '1.0.7', '忽略版本应持久化');
+assert.equal(loadUpdateMemory().notifiedUpdate, '1.0.7', 'patch 不应覆盖已通知版本');
+
 
 console.log('✓ smoke tests passed');
 console.log(`  questions=${questions.length} weak=${weak[0].name} score=${weak[0].score}`);
