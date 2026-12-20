@@ -1,26 +1,26 @@
 {
-  "latest": "1.0.7",
+  "latest": "1.0.8",
   "releasedAt": "2026-12-20",
-  "title": "拾遗错题本 1.0.7",
+  "title": "拾遗错题本 1.0.8",
   "notes": [
-    "AI 降本增效：默认「关闭思考」（老用户未手动改过的自动迁移），同一道题的错题精讲 / 同类题、同一份数据的薄弱点分析 / 7 天计划会自动缓存复用，重复打开不再调用 DeepSeek、不消耗 token；弹窗会显示「已复用本机结果」，点「重新生成」才重新请求。",
-    "AI 上下文与输出更精简：薄弱点分析等请求的错题 / 考试成绩上下文压缩约 40%，各功能输出上限进一步下调，正文为空不再自动重发一次；GLM-OCR 识图、体验 Key 与原有功能保持不变，已用测试 Key 的用户无需重新配置。",
-    "主动更新推送：应用在前台时每 30 分钟、切回窗口且距上次检查超过 5 分钟会自动检查新版本和公告，同一版本只通知一次；顶部横幅点「立即更新」即可自动下载安装并重启（Android 打开系统安装界面）。"
+    "体验 Key 已更换：内置 DeepSeek 体验 Key 已更新为新 Key，旧 Key 即将停用；请尽快更新到 1.0.8，否则继续用旧版「测试 Key」调用 AI 时会提示 Key 无效（401）。",
+    "更新无痛：错题、设置、AI 结果缓存、GLM-OCR 识图与更新源都保持不变；1.0.6 / 1.0.7 用户打开应用或切回窗口会收到 1.0.8 横幅和系统通知，点「立即更新」即可自动下载安装并重启（Android 打开系统安装界面）。",
+    "其余同 1.0.7：默认关闭思考、AI 结果缓存复用、上下文精简与前台主动更新推送继续生效。"
   ],
   "downloads": {
     "releasePage": "http://221.204.237.61/releases/latest/",
-    "macos": "http://221.204.237.61/releases/latest/Shiyi-1.0.7-macOS-x64.dmg",
-    "macosZip": "http://221.204.237.61/releases/latest/Shiyi-1.0.7-macOS-x64.zip",
-    "windows": "http://221.204.237.61/releases/latest/Shiyi-1.0.7-Windows-x64.zip",
-    "android": "http://221.204.237.61/releases/latest/Shiyi-1.0.7-android.apk"
+    "macos": "http://221.204.237.61/releases/latest/Shiyi-1.0.8-macOS-x64.dmg",
+    "macosZip": "http://221.204.237.61/releases/latest/Shiyi-1.0.8-macOS-x64.zip",
+    "windows": "http://221.204.237.61/releases/latest/Shiyi-1.0.8-Windows-x64.zip",
+    "android": "http://221.204.237.61/releases/latest/Shiyi-1.0.8-android.apk"
   },
   "notices": [
     {
-      "id": "v1.0.7-upgrade",
-      "title": "1.0.7 已发布：AI 降本增效，默认关闭思考 + 结果缓存复用",
-      "body": "本次更新重点降低 DeepSeek 开销：默认关闭思考强度、同一道题 / 同一份数据的 AI 结果缓存复用（重复打开不再扣费）、AI 上下文与输出上限精简；体验 Key 和 GLM-OCR 识图继续保留，老用户无需重新配置。同时更新推送更主动：应用在前台每 30 分钟以及切回窗口时都会自动检查更新。",
-      "level": "info",
-      "minVersion": "1.0.7",
+      "id": "v1.0.8-upgrade",
+      "title": "1.0.8 已发布：体验 Key 已更换，请尽快更新",
+      "body": "内置 DeepSeek 体验 Key 已更换并即将停用旧 Key：更新到 1.0.8 后，「使用测试 Key」会自动使用新 Key；继续使用旧版（1.0.4–1.0.7）的测试 Key 可能会提示 Key 无效（401）。错题、设置、AI 缓存与 GLM-OCR 识图均不受影响。",
+      "level": "warning",
+      "minVersion": "1.0.8",
       "expiresAt": "2027-06-30"
     }
   ]
