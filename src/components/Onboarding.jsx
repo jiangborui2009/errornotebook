@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Icon from './Icon.jsx';
 import { Button, Field } from './ui.jsx';
-import { AI_PROVIDERS, TEST_AI_KEYS, testAIConnection } from '../lib/ai.js';
+import { AI_PROVIDERS, TEST_AI_KEYS, isTestApiKey, testAIConnection } from '../lib/ai.js';
 import {
   CORE_SUBJECTS,
   DEFAULT_ELECTIVES,
@@ -120,7 +120,7 @@ export default function Onboarding({ open, settings, onSubmit }) {
   const guide = PROVIDER_GUIDES[provider?.id] || PROVIDER_GUIDES.deepseek;
   const selectedCount = electives.length;
   const canNext = selectedCount === 3;
-  const usingTestKey = Boolean(apiKey) && apiKey === TEST_AI_KEYS.main.apiKey;
+  const usingTestKey = isTestApiKey(apiKey);
   const testKeyActive = testKeyApplied && usingTestKey;
   const visionConfigured = Boolean(vision.visionApiKey?.trim() && vision.visionModel?.trim());
 
@@ -373,7 +373,7 @@ export default function Onboarding({ open, settings, onSubmit }) {
                         onChange={(e) => {
                           const next = e.target.value;
                           setApiKey(next);
-                          if (next && next === TEST_AI_KEYS.main.apiKey) setShowKey(false);
+                          if (isTestApiKey(next)) setShowKey(false);
                           setTestResult(null);
                         }}
                         placeholder="粘贴你的 API Key，如 sk-…"

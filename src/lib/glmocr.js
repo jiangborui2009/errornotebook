@@ -4,6 +4,19 @@ import { APP_VERSION } from './updates.js';
 
 export const GLMOCR_DEFAULT_URL = 'http://221.204.237.61/glmocr/parse';
 export const GLMOCR_VERSION_HEADER = 'X-Shiyi-Version';
+// 1.0.10：内置 GLM-OCR 服务密钥（含历史版本）也不可通过「显示」查看；以后更换请把旧值追加到 LEGACY_GLMOCR_TOKENS
+export const LEGACY_GLMOCR_TOKENS = [];
+
+export function builtinGlmOcrTokens() {
+  return [GLMOCR_DEFAULT_TOKEN, ...LEGACY_GLMOCR_TOKENS]
+    .map((item) => String(item || '').trim())
+    .filter(Boolean);
+}
+
+export function isBuiltinGlmOcrToken(value) {
+  const token = String(value ?? '').trim();
+  return Boolean(token && builtinGlmOcrTokens().includes(token));
+}
 export const GLMOCR_DEFAULT_TOKEN = 'syocr_fca1f185e0a14b7b656ed1aad837b9b2';
 export const GLMOCR_MODEL = 'glm-ocr';
 

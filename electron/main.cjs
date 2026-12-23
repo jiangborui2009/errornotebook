@@ -56,7 +56,7 @@ function handleProxy(req, res) {
       'Accept-Encoding': 'identity',
     };
     if (req.headers.authorization) headers.Authorization = req.headers.authorization;
-    // 1.0.9：把客户端版本号透传给 GLM-OCR 网关，用于服务端停用旧版本
+    // 1.0.10：把客户端版本号透传给 GLM-OCR 网关，用于服务端停用旧版本
     if (req.headers['x-shiyi-version']) headers['X-Shiyi-Version'] = req.headers['x-shiyi-version'];
     const proxyReq = client.request(
       {
@@ -158,7 +158,7 @@ function createWindow() {
   });
 
   win.once('ready-to-show', () => win.show());
-  win.webContents.setUserAgent(win.webContents.getUserAgent() + ' ShiyiDesktop/1.0.9');
+  win.webContents.setUserAgent(win.webContents.getUserAgent() + ' ShiyiDesktop/1.0.10');
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) shell.openExternal(url);
     return { action: 'deny' };
@@ -225,7 +225,7 @@ function downloadToFile(urlString, destPath, onProgress, redirects = 0) {
     const client = parsed.protocol === 'https:' ? https : http;
     const request = client.get(
       parsed,
-      { headers: { 'User-Agent': 'ShiyiUpdater/1.0.9', Accept: '*/*' } },
+      { headers: { 'User-Agent': 'ShiyiUpdater/1.0.10', Accept: '*/*' } },
       (response) => {
         const status = response.statusCode || 0;
         if (status >= 300 && status < 400 && response.headers.location && redirects < 8) {

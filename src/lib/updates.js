@@ -1,6 +1,6 @@
-// 拾遗错题本：联网检查更新与推送公告（1.0.9）
+// 拾遗错题本：联网检查更新与推送公告（1.0.10）
 // 更新源是自建服务器上的 updates.json（JSON 静态文件），安装包同样由自建服务器托管。
-export const APP_VERSION = '1.0.9';
+export const APP_VERSION = '1.0.10';
 export const UPDATE_SERVER = 'http://221.204.237.61';
 export const RELEASES_PAGE = `${UPDATE_SERVER}/releases/latest/`;
 export const UPDATE_FEED_URLS = [`${UPDATE_SERVER}/updates.json`];

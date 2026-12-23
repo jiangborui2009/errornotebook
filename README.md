@@ -2,9 +2,24 @@
 
 面向高三语数英 + 物化生史地政六选三的纯应试错题本。当前交付 **Web / PWA / macOS（Intel）/ Windows（x64）/ Android** 版本，移动端优先。
 
-本次更新重点（1.0.9 · 紧急更新）：**体验 Key 不可查看**（使用内置体验 Key 时「显示」按钮锁定，自己的 Key 仍可查看）+ **在线识图版本门槛**（自 1.0.9 起只允许最新版本调用 GLM-OCR，旧版本被服务端停用并明确提示更新；1.0.9 客户端发现新版本弹出不可关闭的强制更新窗口）。错题、设置、AI 结果缓存与更新源全部保留。当前版本 **1.0.9**。
+本次更新重点（1.0.10）：**修复体验 Key 的判定方式**——不再依赖「是否等于当前内置 Key」，而是文本框内容与所有曾发布过的内置体验 Key（含 1.0.4–1.0.7 的旧 DeepSeek 体验 Key）完全一致即锁定不可查看，升级后保留下来的旧体验 Key 不再被误判为「自己的 Key」；同时锁定内置 GLM-OCR 服务密钥的显示。在线识图版本门槛随最新版本升级到 1.0.10（1.0.9 及更早版本被服务端停用并提示更新）。当前版本 **1.0.10**。
 
-> 完整功能说明（1.0.2 基线）：[docs/功能说明-1.0.2.md](docs/功能说明-1.0.2.md)；1.0.3–1.0.9 新增内容见下方「1.0.9 更新重点」「1.0.8 更新重点」「1.0.7 更新重点」「1.0.6 更新重点」「1.0.5 更新重点」「首次使用引导与选科」「菜单结构」和「验证记录」。
+> 完整功能说明（1.0.2 基线）：[docs/功能说明-1.0.2.md](docs/功能说明-1.0.2.md)；1.0.3–1.0.10 新增内容见下方「1.0.10 更新重点」「1.0.9 更新重点」「1.0.8 更新重点」「1.0.7 更新重点」「1.0.6 更新重点」「1.0.5 更新重点」「首次使用引导与选科」「菜单结构」和「验证记录」。
+
+## 1.0.10 更新重点
+
+### 1. 体验 Key 判定修复：按「文本框内容 == 内置 Key」锁定（含历史 Key）
+
+- **问题**：1.0.9 只把文本框内容与**当前** `TEST_AI_KEYS` 对比。更新会保留用户本机已保存的 Key：1.0.4–1.0.7 用户升级后，`settings.ai.apiKey` 可能仍保留旧版内置 DeepSeek Key（`sk-d6f7…`）；它不等于 1.0.8+ 的新内置 Key，于是被误判为「自己的 Key」而允许点「显示」查看。
+- **修复**：`src/lib/ai.js` 新增 `LEGACY_TEST_API_KEYS`（已登记 1.0.4–1.0.7 旧 DeepSeek 体验 Key）与 `LEGACY_TEST_VISION_KEYS`；`isTestApiKey(value)` / `isTestVisionKey(value)` 改为：文本框内容 trim 后与「当前内置 Key + 历史内置 Key」任一完全一致 → 判定为体验 Key，界面强制密码态并禁用眼睛按钮（盾牌锁定图标）。
+- 同时 `src/lib/glmocr.js` 新增 `LEGACY_GLMOCR_TOKENS` 与 `isBuiltinGlmOcrToken()`：GLM-OCR 服务密钥等于内置默认 Token 时同样锁定不可查看；用户自己填写的 Key 不受影响。
+- 首次引导页改为复用同一 `isTestApiKey()` 判断，避免两处判定不一致。
+- **以后更换内置 Key 时**：把被替换的旧 Key 追加进 `LEGACY_TEST_API_KEYS` / `LEGACY_TEST_VISION_KEYS` / `LEGACY_GLMOCR_TOKENS`，即可保证升级后保留旧 Key 的老用户仍被正确锁定。
+
+### 2. 在线识图版本门槛升级到 1.0.10
+
+- 服务器 `glmocr.conf` 的 `X-Shiyi-Version` 校验与 `updates.json.latest` 同步升级为 **1.0.10**；1.0.9 及更早版本（含未带版本头的 1.0.8 及以前）调用 `/glmocr/parse` 返回 **426 + 中文更新提示**。
+- 已安装 1.0.9 的客户端在识图时会收到 426 → 弹出不可关闭的强制更新窗口并自动检查更新到 1.0.10；更新说明、公告（`v1.0.10-upgrade`）、三端安装包与 Android `versionCode 11 / versionName 1.0.10` 全部同步。
 
 ## 1.0.9 更新重点
 
@@ -103,18 +118,18 @@
 
 ## 已打包产物
 
-安装包托管在 [服务器安装包列表](http://221.204.237.61/releases/latest/)（服务器只保留最新版本）；本机 1.0.9 全平台产物在 `release/v1.0.9/`（不进 Git），1.0.8 及更早版本保留在 `release/v1.0.8/`、`release/v1.0.7/`、`release/v1.0.6/`、`release/v1.0.5/`、`release/v1.0.4/` 与 `release/archive/`。
+安装包托管在 [服务器安装包列表](http://221.204.237.61/releases/latest/)（服务器只保留最新版本）；本机 1.0.10 全平台产物在 `release/v1.0.10/`（不进 Git），1.0.9 及更早版本保留在 `release/v1.0.9/`、`release/v1.0.8/`、`release/v1.0.7/`、`release/v1.0.6/`、`release/v1.0.5/`、`release/v1.0.4/` 与 `release/archive/`。
 
 | 平台 | 文件（服务器 /releases/latest/） | 说明 |
 | --- | --- | --- |
-| macOS（Intel） | [Shiyi-1.0.9-macOS-x64.dmg](http://221.204.237.61/releases/latest/Shiyi-1.0.9-macOS-x64.dmg)（[.zip 自动更新用](http://221.204.237.61/releases/latest/Shiyi-1.0.9-macOS-x64.zip)） | 拖入 Applications 即可；旧版可在 App 内一键更新 |
-| Windows（x64） | [Shiyi-1.0.9-Windows-x64.zip](http://221.204.237.61/releases/latest/Shiyi-1.0.9-Windows-x64.zip) | 解压后双击 `拾遗错题本-1.0.9.exe`，免安装 |
-| Android 10+ | [Shiyi-1.0.9-android.apk](http://221.204.237.61/releases/latest/Shiyi-1.0.9-android.apk) | 传到手机，允许安装未知应用后直接安装 |
+| macOS（Intel） | [Shiyi-1.0.10-macOS-x64.dmg](http://221.204.237.61/releases/latest/Shiyi-1.0.10-macOS-x64.dmg)（[.zip 自动更新用](http://221.204.237.61/releases/latest/Shiyi-1.0.10-macOS-x64.zip)） | 拖入 Applications 即可；旧版可在 App 内一键更新 |
+| Windows（x64） | [Shiyi-1.0.10-Windows-x64.zip](http://221.204.237.61/releases/latest/Shiyi-1.0.10-Windows-x64.zip) | 解压后双击 `拾遗错题本-1.0.10.exe`，免安装 |
+| Android 10+ | [Shiyi-1.0.10-android.apk](http://221.204.237.61/releases/latest/Shiyi-1.0.10-android.apk) | 传到手机，允许安装未知应用后直接安装 |
 
 > 各平台的数据相互独立。换端时在「设置 → 导出备份」导出 JSON，再在新端导入即可。API Key 不写入备份。
-> 1.0.6–1.0.8 老用户：打开应用或切回窗口会收到「发现新版本 v1.0.9」横幅与系统通知，点「立即更新并重启 / 立即下载并安装」即可升级；旧版本识图会被服务端停用并提示更新（HTTP 426），请尽快升级到 1.0.9。1.0.4 / 1.0.5 老用户请手动下载安装一次 1.0.9。数据、设置与 AI 缓存都会保留。
+> 1.0.6–1.0.9 老用户：打开应用或切回窗口会收到「发现新版本 v1.0.10」横幅与系统通知，点「立即更新并重启 / 立即下载并安装」即可升级；1.0.9 及更早版本识图会被服务端停用并提示更新（HTTP 426）。1.0.4 / 1.0.5 老用户请手动下载安装一次 1.0.10。数据、设置与 AI 缓存都会保留。
 > 如果已经装过旧版：macOS 先完全退出旧版 App 再覆盖安装；Windows 覆盖解压到旧版目录即可；Android 用同一签名的新 APK 直接覆盖安装即可，数据会保留。
-> Windows 版请解压完整 ZIP 后运行文件夹里的 `拾遗错题本-1.0.9.exe`，不要只单独拷贝 exe（需要同目录的 dll、pak、locales、resources）。
+> Windows 版请解压完整 ZIP 后运行文件夹里的 `拾遗错题本-1.0.10.exe`，不要只单独拷贝 exe（需要同目录的 dll、pak、locales、resources）。
 
 ## 立即运行
 

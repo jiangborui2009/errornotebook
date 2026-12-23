@@ -20,6 +20,7 @@ import {
   testAIConnection,
 } from '../lib/ai.js';
 import { APP_VERSION, RELEASES_PAGE } from '../lib/updates.js';
+import { isBuiltinGlmOcrToken } from '../lib/glmocr.js';
 import { formatDate } from '../lib/format.js';
 import { syncHealth } from '../lib/sync.js';
 import { CORE_SUBJECTS, DEFAULT_ELECTIVES, ELECTIVE_SUBJECTS } from '../data/taxonomy.js';
@@ -63,9 +64,10 @@ export default function Settings({
     setDirty(false);
   }, [settings]);
 
-  // 1.0.9：内置体验 Key 不可通过「显示」按钮查看；用户自己的 Key 不受影响
+  // 1.0.10：文本框内容与任何曾发布的内置体验 Key 完全一致即锁定（含升级后保留的旧体验 Key）；自己的 Key 不受影响
   const usingTestKey = isTestApiKey(draft.ai?.apiKey);
   const usingTestVisionKey = isTestVisionKey(draft.ai?.visionApiKey);
+  const usingBuiltinGlmToken = isBuiltinGlmOcrToken(draft.ai?.glmocrToken);
 
   function patch(section, key, value) {
     setDraft((prev) => ({
@@ -83,6 +85,7 @@ export default function Settings({
     // 1.0.9：体验 Key 不可显示，若粘贴/填入的是内置体验 Key 立即收起明文
     if (key === 'apiKey' && isTestApiKey(value)) setShowKey(false);
     if (key === 'visionApiKey' && isTestVisionKey(value)) setShowVisionKey(false);
+    if (key === 'glmocrToken' && isBuiltinGlmOcrToken(value)) setShowGlmToken(false);
     setTestResult(null);
     setVisionTest(null);
   }
@@ -91,6 +94,7 @@ export default function Settings({
     setDraft((prev) => ({ ...prev, ai: fillTestAIKeys(prev.ai) }));
     setShowKey(false);
     setShowVisionKey(false);
+    setShowGlmToken(false);
     setDirty(true);
     setTestResult(null);
     setVisionTest(null);
@@ -503,18 +507,24 @@ export default function Settings({
 
             {isGlmOcr ? (
               <div className="form-grid form-grid--ai">
-                <Field label="GLM-OCR 服务密钥" hint="Bearer Token，只保存在本机">
-                  <div className="secret-input">
+                <Field label="GLM-OCR 服务密钥" hint={usingBuiltinGlmToken ? '内置服务密钥不可查看' : 'Bearer Token，只保存在本机'}>
+                  <div className={`secret-input ${usingBuiltinGlmToken ? 'is-locked' : ''}`}>
                     <input
-                      type={showGlmToken ? 'text' : 'password'}
+                      type={showGlmToken && !usingBuiltinGlmToken ? 'text' : 'password'}
                       value={draft.ai.glmocrToken || ''}
                       onChange={(e) => patchAi('glmocrToken', e.target.value)}
                       placeholder="GLM-OCR 访问密钥"
                       autoComplete="new-password"
                       spellCheck={false}
                     />
-                    <button type="button" onClick={() => setShowGlmToken((v) => !v)} aria-label={showGlmToken ? '隐藏 GLM-OCR 密钥' : '显示 GLM-OCR 密钥'}>
-                      <Icon name={showGlmToken ? 'eyeOff' : 'eye'} size={17} />
+                    <button
+                      type="button"
+                      disabled={usingBuiltinGlmToken}
+                      onClick={() => { if (!usingBuiltinGlmToken) setShowGlmToken((v) => !v); }}
+                      aria-label={usingBuiltinGlmToken ? '内置服务密钥不可查看' : showGlmToken ? '隐藏 GLM-OCR 密钥' : '显示 GLM-OCR 密钥'}
+                      title={usingBuiltinGlmToken ? '内置服务密钥不可查看；更换为自己的密钥后即可显示' : showGlmToken ? '隐藏 GLM-OCR 密钥' : '显示 GLM-OCR 密钥'}
+                    >
+                      <Icon name={usingBuiltinGlmToken ? 'shield' : showGlmToken ? 'eyeOff' : 'eye'} size={17} />
                     </button>
                   </div>
                 </Field>

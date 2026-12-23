@@ -69,15 +69,35 @@ export function migrateThinkingLevel(ai = {}) {
   return normalizeThinkingLevel(stored);
 }
 
-// 1.0.9：判断当前输入/保存的是否为内置体验 Key（体验 Key 不允许在界面上「显示」查看）
+// 1.0.10：内置体验 Key 的判定方式改为「文本框内容与所有曾随版本发布过的内置体验 Key 完全一致（trim 后）即锁定」。
+// 更新会保留用户本机保存的 Key：如果用户一直保留的是旧版本内置 Key（例如 1.0.4–1.0.7 的旧 DeepSeek Key），
+// 只对比当前 TEST_AI_KEYS 会把它误判为「自己的 Key」而允许显示；因此把历史内置 Key 一并纳入对比。
+// 以后每次更换内置 Key，请把被替换的旧 Key 追加到 LEGACY_* 列表。
+export const LEGACY_TEST_API_KEYS = [
+  'sk-d6f76d48efaf4358976b79c944f7faff', // 1.0.4–1.0.7 内置 DeepSeek 体验 Key
+];
+export const LEGACY_TEST_VISION_KEYS = [];
+
+export function builtinTestApiKeys() {
+  return [TEST_AI_KEYS.main.apiKey, ...LEGACY_TEST_API_KEYS]
+    .map((item) => String(item || '').trim())
+    .filter(Boolean);
+}
+
+export function builtinTestVisionKeys() {
+  return [TEST_AI_KEYS.vision.visionApiKey, ...LEGACY_TEST_VISION_KEYS]
+    .map((item) => String(item || '').trim())
+    .filter(Boolean);
+}
+
 export function isTestApiKey(value) {
   const key = String(value ?? '').trim();
-  return Boolean(key && TEST_AI_KEYS.main.apiKey && key === TEST_AI_KEYS.main.apiKey);
+  return Boolean(key && builtinTestApiKeys().includes(key));
 }
 
 export function isTestVisionKey(value) {
   const key = String(value ?? '').trim();
-  return Boolean(key && TEST_AI_KEYS.vision.visionApiKey && key === TEST_AI_KEYS.vision.visionApiKey);
+  return Boolean(key && builtinTestVisionKeys().includes(key));
 }
 
 export function fillTestAIKeys(ai = {}) {

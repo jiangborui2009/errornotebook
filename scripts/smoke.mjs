@@ -23,17 +23,22 @@ import {
   isTestApiKey,
   isTestVisionKey,
   isVisionReady,
+  LEGACY_TEST_API_KEYS,
   TEST_AI_KEYS,
+  builtinTestApiKeys,
   maxTokensFor,
   migrateThinkingLevel,
   normalizeThinkingLevel,
 } from '../src/lib/ai.js';
 import {
+  GLMOCR_DEFAULT_TOKEN,
   GLMOCR_DEFAULT_URL,
   GLMOCR_VERSION_HEADER,
   cleanGlmOcrMarkdown,
   extractTables,
   glmOcrRequestHeaders,
+  isBuiltinGlmOcrToken,
+  builtinGlmOcrTokens,
 } from '../src/lib/glmocr.js';
 import { parseExamTablesFromMarkdown } from '../src/lib/examOCR.js';
 import {
@@ -417,7 +422,7 @@ assert.equal(isNewerVersion('1.0.5', '1.0.5'), false);
 const feedRaw = JSON.parse(fs.readFileSync(new URL('../updates.json', import.meta.url), 'utf8'));
 const feed = parseUpdateFeed(feedRaw);
 assert.equal(feed.latest, APP_VERSION, 'updates.json 的 latest 应与 APP_VERSION 一致');
-assert.equal(feed.latest, '1.0.9');
+assert.equal(feed.latest, '1.0.10');
 assert.ok(feed.notes.length >= 3, '更新说明应至少 3 条');
 assert.ok(feed.downloads.macos && feed.downloads.macosZip && feed.downloads.windows && feed.downloads.android, '应包含三端下载地址');
 assert.deepEqual(UPDATE_FEED_URLS, ['http://221.204.237.61/updates.json'], '更新源应只使用自建服务器');
@@ -426,7 +431,7 @@ assert.equal(UPDATE_FOCUS_GAP, 5 * 60 * 1000, '切回前台超过 5 分钟重新
 assert.equal(RELEASES_PAGE, 'http://221.204.237.61/releases/latest/');
 for (const key of ['macos', 'macosZip', 'windows', 'android']) {
   assert.ok(feed.downloads[key].startsWith('http://221.204.237.61/releases/latest/'), `${key} 下载地址应指向自建服务器`);
-  assert.ok(feed.downloads[key].includes('1.0.9'), `${key} 下载地址应包含版本号`);
+  assert.ok(feed.downloads[key].includes('1.0.10'), `${key} 下载地址应包含版本号`);
 }
 
 // 1.0.6 应用内更新：平台选择与按钮文案
@@ -449,11 +454,12 @@ const envNode = detectUpdateEnvironment(null);
 assert.equal(envNode.desktop, false, '无桌面桥接时不能自动更新');
 assert.equal(envNode.android, false, '无 Android 桥接时不能自动更新');
 
-const notices = filterActiveNotices(feed.notices, { seen: [], version: '1.0.9', now: Date.parse('2026-12-20T00:00:00Z') });
-assert.equal(notices.length, 1, '1.0.9 用户应看到一次升级公告');
-assert.equal(notices[0].id, 'v1.0.9-upgrade', '1.0.9 公告应为紧急更新公告');
-assert.equal(filterActiveNotices(feed.notices, { seen: ['v1.0.9-upgrade'], version: '1.0.9', now: Date.parse('2026-12-20T00:00:00Z') }).length, 0, '读过的公告不应重复推送');
-assert.equal(filterActiveNotices(feed.notices, { seen: [], version: '1.0.9', now: Date.parse('2027-07-01T00:00:00Z') }).length, 0, '过期公告不应推送');
+const notices = filterActiveNotices(feed.notices, { seen: [], version: '1.0.10', now: Date.parse('2026-12-20T00:00:00Z') });
+assert.equal(notices.length, 1, '1.0.10 用户应看到一次升级公告');
+assert.equal(notices[0].id, 'v1.0.10-upgrade', '1.0.10 公告应为更新公告');
+assert.equal(filterActiveNotices(feed.notices, { seen: ['v1.0.10-upgrade'], version: '1.0.10', now: Date.parse('2026-12-20T00:00:00Z') }).length, 0, '读过的公告不应重复推送');
+assert.equal(filterActiveNotices(feed.notices, { seen: [], version: '1.0.10', now: Date.parse('2027-07-01T00:00:00Z') }).length, 0, '过期公告不应推送');
+assert.equal(filterActiveNotices(feed.notices, { seen: [], version: '1.0.9', now: Date.parse('2026-12-20T00:00:00Z') }).length, 0, '低于 minVersion 不推送');
 assert.equal(filterActiveNotices(feed.notices, { seen: [], version: '1.0.8', now: Date.parse('2026-12-20T00:00:00Z') }).length, 0, '低于 minVersion 不推送');
 
 // ===== 1.0.7：降本改造（默认关闭思考、缓存复用、通知去重） =====
@@ -468,26 +474,36 @@ assert.deepEqual(
   { thinking: { type: 'disabled' } },
   '默认配置应发送关闭思考',
 );
-assert.ok(feed.notes[0].includes('体验 Key'), '1.0.9 更新说明首条应说明体验 Key 不可查看');
+assert.ok(feed.notes[0].includes('体验 Key'), '1.0.10 更新说明首条应说明体验 Key 判定修复');
 assert.ok(feed.notes.some((note) => note.includes('识图')), '更新说明应说明旧版本识图停用');
 assert.ok(feed.notes.some((note) => note.includes('缓存')), '更新说明应保留 AI 结果缓存说明');
 
-// ===== 1.0.9：体验 Key 不可查看 + 识图服务版本门槛 =====
-assert.equal(APP_VERSION, '1.0.9', 'APP_VERSION 应为 1.0.9');
+// ===== 1.0.10：体验 Key 按「文本框与内置 Key 完全一致」判定（含历史 Key）+ 识图服务版本门槛 =====
+assert.equal(APP_VERSION, '1.0.10', 'APP_VERSION 应为 1.0.10');
 assert.equal(isTestApiKey(TEST_AI_KEYS.main.apiKey), true, '内置 DeepSeek 体验 Key 应被识别为体验 Key');
 assert.equal(isTestApiKey('sk-user-own-key'), false, '用户自己的 Key 不是体验 Key');
 assert.equal(isTestApiKey(''), false, '空 Key 不是体验 Key');
+assert.ok(LEGACY_TEST_API_KEYS.length >= 1, '应登记历史内置体验 Key');
+assert.equal(isTestApiKey(LEGACY_TEST_API_KEYS[0]), true, '升级后保留的旧版内置体验 Key 也必须锁定（不能被当成自己的 Key 显示）');
+assert.equal(builtinTestApiKeys().includes(LEGACY_TEST_API_KEYS[0]), true, '历史内置 Key 应在对比清单内');
+assert.equal(isTestApiKey(`  ${TEST_AI_KEYS.main.apiKey}\n`), true, '带首尾空白的体验 Key 也应按完全一致处理并锁定');
+assert.equal(isTestApiKey(`${TEST_AI_KEYS.main.apiKey}x`), false, '与体验 Key 不完全一致的用户 Key 仍可查看');
+assert.equal(isTestApiKey(`${LEGACY_TEST_API_KEYS[0]}x`), false, '与历史体验 Key 不完全一致的用户 Key 仍可查看');
 assert.equal(isTestVisionKey(TEST_AI_KEYS.vision.visionApiKey), true, '内置智谱备用识图 Key 应被识别为体验 Key');
 assert.equal(isTestVisionKey('own-vision-key'), false, '用户自己的识图 Key 不是体验 Key');
 const filledTest = fillTestAIKeys({});
 assert.equal(isTestApiKey(filledTest.apiKey), true, '一键填入测试 Key 后应识别为体验 Key（界面不可显示）');
 assert.equal(isTestVisionKey(filledTest.visionApiKey), true, '一键填入测试 Key 后备用识图 Key 也不可显示');
+assert.ok(builtinGlmOcrTokens().includes(GLMOCR_DEFAULT_TOKEN), '内置 GLM-OCR 服务密钥应在对比清单内');
+assert.equal(isBuiltinGlmOcrToken(GLMOCR_DEFAULT_TOKEN), true, '内置 GLM-OCR 服务密钥不可查看');
+assert.equal(isBuiltinGlmOcrToken(` ${GLMOCR_DEFAULT_TOKEN} `), true, '带空白的 GLM-OCR 内置密钥同样锁定');
+assert.equal(isBuiltinGlmOcrToken('own-ocr-token'), false, '用户自己的 GLM-OCR 密钥可查看');
 const ocrHeaders = glmOcrRequestHeaders('tok', 'http://example.test/glmocr/parse');
 assert.equal(ocrHeaders[GLMOCR_VERSION_HEADER], APP_VERSION, 'GLM-OCR 请求必须携带 X-Shiyi-Version 客户端版本号');
 assert.equal(ocrHeaders.Authorization, 'Bearer tok', 'GLM-OCR 请求应携带 Bearer Token');
 assert.equal(ocrHeaders['X-Shiyi-Target'], 'http://example.test/glmocr/parse', '代理请求应透传目标地址');
 assert.equal(glmOcrRequestHeaders('tok')['X-Shiyi-Target'], undefined, '直连请求不应带代理目标头');
-assert.equal(glmOcrRequestHeaders('tok')[GLMOCR_VERSION_HEADER], '1.0.9', '版本头应为 1.0.9');
+assert.equal(glmOcrRequestHeaders('tok')[GLMOCR_VERSION_HEADER], '1.0.10', '版本头应为 1.0.10');
 
 const mockStore = new Map();
 const mockStorage = {
