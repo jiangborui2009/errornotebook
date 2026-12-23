@@ -120,7 +120,8 @@ export default function Onboarding({ open, settings, onSubmit }) {
   const guide = PROVIDER_GUIDES[provider?.id] || PROVIDER_GUIDES.deepseek;
   const selectedCount = electives.length;
   const canNext = selectedCount === 3;
-  const testKeyActive = testKeyApplied && apiKey === TEST_AI_KEYS.main.apiKey;
+  const usingTestKey = Boolean(apiKey) && apiKey === TEST_AI_KEYS.main.apiKey;
+  const testKeyActive = testKeyApplied && usingTestKey;
   const visionConfigured = Boolean(vision.visionApiKey?.trim() && vision.visionModel?.trim());
 
   function toggleElective(id) {
@@ -364,22 +365,29 @@ export default function Onboarding({ open, settings, onSubmit }) {
                     <strong><Icon name="key" size={15} /> 填入 API Key</strong>
                     <span>{provider?.model}</span>
                   </div>
-                  <Field label="API Key" hint="只保存在本机">
-                    <div className="secret-input">
+                  <Field label="API Key" hint={usingTestKey ? '内置体验 Key 不可查看' : '只保存在本机'}>
+                    <div className={`secret-input ${usingTestKey ? 'is-locked' : ''}`}>
                       <input
-                        type={showKey ? 'text' : 'password'}
+                        type={showKey && !usingTestKey ? 'text' : 'password'}
                         value={apiKey}
-                        onChange={(e) => { setApiKey(e.target.value); setTestResult(null); }}
+                        onChange={(e) => {
+                          const next = e.target.value;
+                          setApiKey(next);
+                          if (next && next === TEST_AI_KEYS.main.apiKey) setShowKey(false);
+                          setTestResult(null);
+                        }}
                         placeholder="粘贴你的 API Key，如 sk-…"
                         autoComplete="new-password"
                         spellCheck={false}
                       />
                       <button
                         type="button"
-                        onClick={() => setShowKey((v) => !v)}
-                        aria-label={showKey ? '隐藏 Key' : '显示 Key'}
+                        disabled={usingTestKey}
+                        onClick={() => { if (!usingTestKey) setShowKey((v) => !v); }}
+                        aria-label={usingTestKey ? '内置体验 Key 不可查看' : showKey ? '隐藏 Key' : '显示 Key'}
+                        title={usingTestKey ? '内置体验 Key 不可查看；更换为自己的 Key 后即可显示' : showKey ? '隐藏 Key' : '显示 Key'}
                       >
-                        <Icon name={showKey ? 'eyeOff' : 'eye'} size={17} />
+                        <Icon name={usingTestKey ? 'shield' : showKey ? 'eyeOff' : 'eye'} size={17} />
                       </button>
                     </div>
                   </Field>

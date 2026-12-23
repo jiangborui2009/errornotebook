@@ -112,6 +112,23 @@ export default function App() {
     return () => window.removeEventListener('hashchange', handle);
   }, []);
 
+  // 1.0.9：服务端返回「旧版本已停用识图」时，明确告知并强制引导更新
+  useEffect(() => {
+    const handleVersionRequired = (event) => {
+      const detail = event?.detail || {};
+      showToast({
+        type: 'error',
+        message: detail.message || '当前版本已停止在线服务，请立即更新到最新版后继续使用。',
+        duration: 6000,
+      });
+      setUpdateModal({ type: 'update', required: true });
+      runUpdateCheck({ manual: true });
+    };
+    window.addEventListener('shiyi:version-required', handleVersionRequired);
+    return () => window.removeEventListener('shiyi:version-required', handleVersionRequired);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     if (MORE_NAV.some((item) => item.id === route)) setMoreOpen(true);
     setMobileMoreOpen(false);
@@ -225,6 +242,10 @@ export default function App() {
           saveUpdateMemory({ notifiedNotices: Array.from(new Set([...(memory.notifiedNotices || []), firstNotice.id])) });
         }
       }
+      // 1.0.9：不更新到最新版不允许使用在线服务——发现新版本即弹出不可关闭的更新窗口
+      if (result.hasUpdate) {
+        setUpdateModal((prev) => (prev?.type === 'notice' ? prev : { type: 'update', required: true }));
+      }
       return result;
     } catch (error) {
       const message = error?.message || '检查更新失败';
@@ -277,6 +298,7 @@ export default function App() {
 
   function closeUpdateModal() {
     if (installState.running) return;
+    if (updateModal?.required) return;
     setUpdateModal(null);
     setInstallState((prev) =>
       ['error', 'manual', 'install', 'permission', 'done'].includes(prev.phase)
@@ -1147,7 +1169,8 @@ export default function App() {
       />
 
       <UpdateModal
-        open={Boolean(updateModal)}
+        open={Boolean(updateModal) && Boolean(updateModal?.type === 'notice' ? updateModal.notice : updateState.info?.feed)}
+        required={Boolean(updateModal?.required || (updateModal?.type === 'update' && updateState.info?.hasUpdate))}
         update={updateModal?.type === 'update' ? updateState.info?.feed || null : null}
         notice={updateModal?.type === 'notice' ? updateModal.notice : null}
         installState={installState}

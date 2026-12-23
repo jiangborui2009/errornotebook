@@ -2713,3 +2713,30 @@ input[type="date"] { color-scheme: light; }
   flex: 0 0 auto;
   margin-top: 2px;
 }
+
+/* =========================================================
+   1.0.9：体验 Key 锁定展示 / 强制更新提示
+   ========================================================= */
+.secret-input.is-locked button,
+.secret-input button:disabled {
+  cursor: not-allowed;
+  color: var(--gold);
+  opacity: 1;
+}
+.update-required-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 0 0 12px;
+  padding: 9px 11px;
+  border: 1px solid #e6d6ba;
+  border-radius: 8px;
+  background: var(--gold-soft);
+  color: var(--accent-dark);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.update-required-note svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}

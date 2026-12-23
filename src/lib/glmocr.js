@@ -1,6 +1,9 @@
-// GLM-OCR 自建服务客户端（拾遗 1.0.5）
+// GLM-OCR 自建服务客户端（拾遗 1.0.9：请求携带客户端版本号，服务端只对最新版本开放识图）
 // 服务端：自建服务器上的 GLM-OCR（版面分析 + OCR），经 nginx 网关以 Bearer Token 暴露。
+import { APP_VERSION } from './updates.js';
+
 export const GLMOCR_DEFAULT_URL = 'http://221.204.237.61/glmocr/parse';
+export const GLMOCR_VERSION_HEADER = 'X-Shiyi-Version';
 export const GLMOCR_DEFAULT_TOKEN = 'syocr_fca1f185e0a14b7b656ed1aad837b9b2';
 export const GLMOCR_MODEL = 'glm-ocr';
 
@@ -178,6 +181,17 @@ function resolveEndpoint(url) {
   return { endpoint: direct, target: '' };
 }
 
+// 请求头（纯函数，便于测试）：1.0.9 起必须携带 X-Shiyi-Version，服务端据此停用旧版本
+export function glmOcrRequestHeaders(token, target = '') {
+  const headers = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${token}`,
+    [GLMOCR_VERSION_HEADER]: APP_VERSION,
+  };
+  if (target) headers['X-Shiyi-Target'] = target;
+  return headers;
+}
+
 export async function recognizeWithGlmOcr(ai, dataUrl, { timeout = 180_000, onProgress } = {}) {
   if (!ai?.enabled) throw new Error('AI 尚未启用：请先在设置里打开 AI 开关。');
   const { url, token } = glmOcrConfig(ai);
@@ -187,11 +201,7 @@ export async function recognizeWithGlmOcr(ai, dataUrl, { timeout = 180_000, onPr
   if (typeof onProgress === 'function') onProgress(0.08);
 
   const { endpoint, target } = resolveEndpoint(url);
-  const headers = {
-    'Content-Type': 'application/json',
-    Authorization: `Bearer ${token}`,
-  };
-  if (target) headers['X-Shiyi-Target'] = target;
+  const headers = glmOcrRequestHeaders(token, target);
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
@@ -214,8 +224,24 @@ export async function recognizeWithGlmOcr(ai, dataUrl, { timeout = 180_000, onPr
   try {
     const body = await response.json().catch(() => null);
     if (!response.ok) {
-      let detail = body?.error ?? body?.message ?? '';
+      let detail = body?.message ?? body?.error ?? '';
       if (typeof detail !== 'string') detail = JSON.stringify(detail);
+      // 1.0.9：服务端只允许最新版本使用识图；旧版本收到 426（或 code=version_required）
+      if (response.status === 426 || body?.code === 'version_required') {
+        const minVersion = body?.minVersion || '';
+        const message = detail || `拾遗错题本 ${minVersion || '最新版'} 已发布：旧版本已停止识图服务，请立即更新到最新版后使用。`;
+        const versionError = new Error(message);
+        versionError.code = 'VERSION_REQUIRED';
+        versionError.minVersion = minVersion;
+        if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+          try {
+            window.dispatchEvent(new CustomEvent('shiyi:version-required', { detail: { message, minVersion } }));
+          } catch (eventError) {
+            // 忽略事件派发失败，错误仍会抛给调用方
+          }
+        }
+        throw versionError;
+      }
       if (response.status === 401) throw new Error('GLM-OCR 服务鉴权失败（401），请检查识图服务密钥。');
       if (response.status === 413) throw new Error('图片太大，GLM-OCR 服务拒收（413），请换一张小一些的图片。');
       if (response.status >= 500) throw new Error(`GLM-OCR 服务暂时不可用（${response.status}），请稍后再试。`);

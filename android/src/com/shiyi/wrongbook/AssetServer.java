@@ -174,6 +174,7 @@ public final class AssetServer {
 
         String target = headers.get("x-shiyi-target");
         String auth = headers.get("authorization");
+        String appVersion = headers.get("x-shiyi-version");
         String contentType = headers.getOrDefault("content-type", "application/json");
         if (target == null || target.isEmpty()) {
             writeError(out, 400, "Missing target");
@@ -196,6 +197,10 @@ public final class AssetServer {
             connection.setRequestProperty("Content-Type", contentType);
             connection.setRequestProperty("Accept-Encoding", "identity");
             if (auth != null) connection.setRequestProperty("Authorization", auth);
+            // 1.0.9：透传客户端版本号给 GLM-OCR 网关，旧版本会被服务端停用
+            if (appVersion != null && !appVersion.isEmpty()) {
+                connection.setRequestProperty("X-Shiyi-Version", appVersion);
+            }
             connection.setFixedLengthStreamingMode(offset);
             OutputStream requestBody = connection.getOutputStream();
             requestBody.write(body, 0, offset);

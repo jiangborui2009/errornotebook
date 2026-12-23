@@ -1,26 +1,26 @@
 {
-  "latest": "1.0.8",
-  "releasedAt": "2026-12-20",
-  "title": "拾遗错题本 1.0.8",
+  "latest": "1.0.9",
+  "releasedAt": "2026-12-23",
+  "title": "拾遗错题本 1.0.9",
   "notes": [
-    "体验 Key 已更换：内置 DeepSeek 体验 Key 已更新为新 Key，旧 Key 即将停用；请尽快更新到 1.0.8，否则继续用旧版「测试 Key」调用 AI 时会提示 Key 无效（401）。",
-    "更新无痛：错题、设置、AI 结果缓存、GLM-OCR 识图与更新源都保持不变；1.0.6 / 1.0.7 用户打开应用或切回窗口会收到 1.0.8 横幅和系统通知，点「立即更新」即可自动下载安装并重启（Android 打开系统安装界面）。",
-    "其余同 1.0.7：默认关闭思考、AI 结果缓存复用、上下文精简与前台主动更新推送继续生效。"
+    "紧急安全更新：使用内置体验 Key 时，API Key 不再支持点击「显示」查看；自己的 Key 仍可正常查看。",
+    "1.0.9 起，未更新到最新版的旧版本将被停用在线识图服务（GLM-OCR）：旧版本发起识图会被服务端拒绝并提示「请立即更新到最新版」；请所有用户尽快更新到 1.0.9。",
+    "错题、设置、AI 结果缓存与更新源保持不变；1.0.6–1.0.8 用户打开应用或切回窗口会收到 1.0.9 更新横幅与不可关闭的强制更新窗口，点「立即更新并重启 / 立即下载并安装」即可升级，Web 版请手动下载安装包。"
   ],
   "downloads": {
     "releasePage": "http://221.204.237.61/releases/latest/",
-    "macos": "http://221.204.237.61/releases/latest/Shiyi-1.0.8-macOS-x64.dmg",
-    "macosZip": "http://221.204.237.61/releases/latest/Shiyi-1.0.8-macOS-x64.zip",
-    "windows": "http://221.204.237.61/releases/latest/Shiyi-1.0.8-Windows-x64.zip",
-    "android": "http://221.204.237.61/releases/latest/Shiyi-1.0.8-android.apk"
+    "macos": "http://221.204.237.61/releases/latest/Shiyi-1.0.9-macOS-x64.dmg",
+    "macosZip": "http://221.204.237.61/releases/latest/Shiyi-1.0.9-macOS-x64.zip",
+    "windows": "http://221.204.237.61/releases/latest/Shiyi-1.0.9-Windows-x64.zip",
+    "android": "http://221.204.237.61/releases/latest/Shiyi-1.0.9-android.apk"
   },
   "notices": [
     {
-      "id": "v1.0.8-upgrade",
-      "title": "1.0.8 已发布：体验 Key 已更换，请尽快更新",
-      "body": "内置 DeepSeek 体验 Key 已更换并即将停用旧 Key：更新到 1.0.8 后，「使用测试 Key」会自动使用新 Key；继续使用旧版（1.0.4–1.0.7）的测试 Key 可能会提示 Key 无效（401）。错题、设置、AI 缓存与 GLM-OCR 识图均不受影响。",
+      "id": "v1.0.9-upgrade",
+      "title": "1.0.9 紧急更新：旧版本识图服务已停用，请立即更新",
+      "body": "自 1.0.9 起只允许最新版本使用在线识图（GLM-OCR）。未更新到 1.0.9 的旧版本识图会被服务端停用并提示更新；同时体验 Key 在 1.0.9 中不可通过「显示」查看，自己的 Key 仍可查看。错题、设置与缓存不受影响。",
       "level": "warning",
-      "minVersion": "1.0.8",
+      "minVersion": "1.0.9",
       "expiresAt": "2027-06-30"
     }
   ]

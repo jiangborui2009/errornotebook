@@ -185,12 +185,12 @@ export function EmptyState({ icon = 'book', title, description, action, compact 
   );
 }
 
-export function Modal({ open, onClose, title, subtitle, children, footer, size = 'md', className = '' }) {
+export function Modal({ open, onClose, title, subtitle, children, footer, size = 'md', className = '', dismissible = true }) {
   const panelRef = useRef(null);
   useEffect(() => {
     if (!open) return undefined;
     const handler = (e) => {
-      if (e.key === 'Escape') onClose?.();
+      if (e.key === 'Escape' && dismissible) onClose?.();
     };
     document.addEventListener('keydown', handler);
     const prev = document.body.style.overflow;
@@ -199,18 +199,18 @@ export function Modal({ open, onClose, title, subtitle, children, footer, size =
       document.removeEventListener('keydown', handler);
       document.body.style.overflow = prev;
     };
-  }, [open, onClose]);
+  }, [open, onClose, dismissible]);
 
   if (!open) return null;
   return createPortal(
-    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
+    <div className="overlay" onMouseDown={(e) => { if (dismissible && e.target === e.currentTarget) onClose?.(); }}>
       <div className={`modal modal--${size} ${className}`} ref={panelRef} role="dialog" aria-modal="true" aria-label={title}>
         <header className="modal__head">
           <div>
             {title && <h2>{title}</h2>}
             {subtitle && <p>{subtitle}</p>}
           </div>
-          <IconButton icon="close" label="关闭" onClick={onClose} />
+          {dismissible && <IconButton icon="close" label="关闭" onClick={onClose} />}
         </header>
         <div className="modal__body">{children}</div>
         {footer && <footer className="modal__foot">{footer}</footer>}

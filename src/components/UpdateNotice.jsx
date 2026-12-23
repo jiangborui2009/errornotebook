@@ -100,7 +100,7 @@ export function UpdateBanner({
   );
 }
 
-export function UpdateModal({ open, update, notice, installState, onInstallUpdate, onClose }) {
+export function UpdateModal({ open, update, notice, installState, onInstallUpdate, onClose, required = false }) {
   if (!open) return null;
   const links = update ? downloadLinksFor(update.downloads) : [];
   const env = detectUpdateEnvironment();
@@ -108,7 +108,7 @@ export function UpdateModal({ open, update, notice, installState, onInstallUpdat
   const percent = progressPercent(installState);
   const updateFooter = (
     <>
-      <Button variant="secondary" onClick={onClose} disabled={busy}>稍后</Button>
+      {!required && <Button variant="secondary" onClick={onClose} disabled={busy}>稍后</Button>}
       <Button variant="primary" icon="download" onClick={onInstallUpdate} loading={busy}>
         {busy ? (percent != null ? `更新中 ${percent}%` : '更新中…') : updateActionLabel(env)}
       </Button>
@@ -118,14 +118,21 @@ export function UpdateModal({ open, update, notice, installState, onInstallUpdat
     <Modal
       open={open}
       onClose={onClose}
-      title={update ? `发现新版本 v${update.latest}` : notice?.title || '拾遗公告'}
+      dismissible={!required}
+      title={update ? (required ? `必须更新到 v${update.latest}` : `发现新版本 v${update.latest}`) : notice?.title || '拾遗公告'}
       subtitle={update ? `当前版本 v${APP_VERSION}${update.releasedAt ? ` · 发布于 ${update.releasedAt}` : ''}` : notice?.level === 'warning' ? '重要提醒' : '来自拾遗的推送'}
       size="md"
-      className="update-modal"
+      className={`update-modal ${required ? 'update-modal--required' : ''}`}
       footer={update ? updateFooter : <Button onClick={onClose}>知道了</Button>}
     >
       {update ? (
         <div className="update-modal__body">
+          {required && (
+            <p className="update-required-note">
+              <Icon name="alert" size={15} />
+              <span>1.0.9 起只允许最新版本使用在线服务：旧版本的 GLM-OCR 识图已被服务端停用，请立即更新后继续使用。</span>
+            </p>
+          )}
           <div className="update-modal__version">
             <Badge tone="success">最新 v{update.latest}</Badge>
             <span>当前 v{APP_VERSION}</span>

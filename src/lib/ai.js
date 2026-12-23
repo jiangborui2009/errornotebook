@@ -69,6 +69,17 @@ export function migrateThinkingLevel(ai = {}) {
   return normalizeThinkingLevel(stored);
 }
 
+// 1.0.9：判断当前输入/保存的是否为内置体验 Key（体验 Key 不允许在界面上「显示」查看）
+export function isTestApiKey(value) {
+  const key = String(value ?? '').trim();
+  return Boolean(key && TEST_AI_KEYS.main.apiKey && key === TEST_AI_KEYS.main.apiKey);
+}
+
+export function isTestVisionKey(value) {
+  const key = String(value ?? '').trim();
+  return Boolean(key && TEST_AI_KEYS.vision.visionApiKey && key === TEST_AI_KEYS.vision.visionApiKey);
+}
+
 export function fillTestAIKeys(ai = {}) {
   return {
     ...ai,

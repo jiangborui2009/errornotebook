@@ -2,9 +2,27 @@
 
 面向高三语数英 + 物化生史地政六选三的纯应试错题本。当前交付 **Web / PWA / macOS（Intel）/ Windows（x64）/ Android** 版本，移动端优先。
 
-本次更新重点（1.0.8）：**更换内置 DeepSeek 体验 Key**（旧 Key 即将停用；1.0.8 内置新 Key，错题、设置、AI 结果缓存、GLM-OCR 识图与更新源全部保留，升级后「使用测试 Key」自动用新 Key）。其余功能同 1.0.7：默认关闭思考、AI 结果缓存复用、上下文精简、前台主动更新推送，以及 1.0.6 的应用内一键更新、1.0.5 的 GLM-OCR 识图与主模型省流。当前版本 **1.0.8**。
+本次更新重点（1.0.9 · 紧急更新）：**体验 Key 不可查看**（使用内置体验 Key 时「显示」按钮锁定，自己的 Key 仍可查看）+ **在线识图版本门槛**（自 1.0.9 起只允许最新版本调用 GLM-OCR，旧版本被服务端停用并明确提示更新；1.0.9 客户端发现新版本弹出不可关闭的强制更新窗口）。错题、设置、AI 结果缓存与更新源全部保留。当前版本 **1.0.9**。
 
-> 完整功能说明（1.0.2 基线）：[docs/功能说明-1.0.2.md](docs/功能说明-1.0.2.md)；1.0.3–1.0.8 新增内容见下方「1.0.8 更新重点」「1.0.7 更新重点」「1.0.6 更新重点」「1.0.5 更新重点」「首次使用引导与选科」「菜单结构」和「验证记录」。
+> 完整功能说明（1.0.2 基线）：[docs/功能说明-1.0.2.md](docs/功能说明-1.0.2.md)；1.0.3–1.0.9 新增内容见下方「1.0.9 更新重点」「1.0.8 更新重点」「1.0.7 更新重点」「1.0.6 更新重点」「1.0.5 更新重点」「首次使用引导与选科」「菜单结构」和「验证记录」。
+
+## 1.0.9 更新重点
+
+### 1. 体验 Key 不可查看（自己的 Key 不受影响）
+
+- `src/lib/ai.js` 新增 `isTestApiKey()` / `isTestVisionKey()`：当 API Key（或备用识图 Key）等于内置 `TEST_AI_KEYS` 中的体验 Key 时，认为正在使用体验 Key。
+- 设置页「API Key」与「识图 API Key」、首次引导页 Key 输入框：使用体验 Key 时输入框强制为密码态，眼睛按钮禁用并换成锁定盾牌图标（提示“内置体验 Key 不可查看；更换为自己的 Key 后即可显示”）；点「使用测试 Key」或手动粘贴体验 Key 时立即收起已显示的明文。
+- 用户自己填写的 Key 仍可正常点击显示/隐藏。
+
+### 2. 不更新到最新版不再提供在线识图（服务端门槛）
+
+- **服务端（`221.204.237.61` nginx `/etc/nginx/conf.d/glmocr.conf`）**：`/glmocr/parse` 在 Bearer Token 鉴权之后校验请求头 `X-Shiyi-Version`；不等于当前最新版本 `1.0.9`（包括 1.0.8 及更早不带该头的旧版本）直接返回 **HTTP 426**：
+  `{"code":"version_required","minVersion":"1.0.9","error":"拾遗错题本 1.0.9 已发布：旧版本已停止识图服务，请立即更新到最新版后使用。","message":"……"}`
+  OPTIONS 预检的 `Access-Control-Allow-Headers` 同步允许 `X-Shiyi-Version`；旧版本客户端（1.0.5–1.0.8）会把这段中文提示直接显示在识图报错里。
+- **客户端**：`src/lib/glmocr.js` 的请求头携带 `X-Shiyi-Version: 1.0.9`（`glmOcrRequestHeaders`）；桌面 Electron 代理（`electron/main.cjs`）与 Android 代理（`AssetServer.java`）透传该头；收到 426 / `version_required` 时抛出明确错误并派发 `shiyi:version-required` 事件。
+- **强制更新引导**：`App.jsx` 监听该事件弹出不可关闭的更新窗口并自动检查更新；更新检查发现 `latest > 当前版本` 时也会弹出不可关闭的「必须更新到 vX」窗口（`UpdateNotice.jsx` + `ui.jsx` Modal 支持 `dismissible=false`），同时保留顶部横幅与系统通知。
+- **后续发版注意**：以后发布 1.1.0 等新版本时，需要同步把服务器 `glmocr.conf` 中的 `1.0.9` 改成新的最新版本号（`nginx -t && systemctl reload nginx`），否则新版本也会被拦；`updates.json` 的 `latest` 与 nginx 版本号保持一致。
+- 版本号：`package.json`、`APP_VERSION`、Electron UA/版本、Android `versionName 1.0.9 / versionCode 10`、三端打包脚本与 `updates.json` 已统一到 1.0.9；三端产物在 `release/v1.0.9/`，服务器只保留 1.0.9 安装包。
 
 ## 1.0.8 更新重点
 
@@ -85,18 +103,18 @@
 
 ## 已打包产物
 
-安装包托管在 [服务器安装包列表](http://221.204.237.61/releases/latest/)（服务器只保留最新版本）；本机 1.0.8 全平台产物在 `release/v1.0.8/`（不进 Git），1.0.7 及更早版本保留在 `release/v1.0.7/`、`release/v1.0.6/`、`release/v1.0.5/`、`release/v1.0.4/` 与 `release/archive/`。
+安装包托管在 [服务器安装包列表](http://221.204.237.61/releases/latest/)（服务器只保留最新版本）；本机 1.0.9 全平台产物在 `release/v1.0.9/`（不进 Git），1.0.8 及更早版本保留在 `release/v1.0.8/`、`release/v1.0.7/`、`release/v1.0.6/`、`release/v1.0.5/`、`release/v1.0.4/` 与 `release/archive/`。
 
 | 平台 | 文件（服务器 /releases/latest/） | 说明 |
 | --- | --- | --- |
-| macOS（Intel） | [Shiyi-1.0.8-macOS-x64.dmg](http://221.204.237.61/releases/latest/Shiyi-1.0.8-macOS-x64.dmg)（[.zip 自动更新用](http://221.204.237.61/releases/latest/Shiyi-1.0.8-macOS-x64.zip)） | 拖入 Applications 即可；旧版可在 App 内一键更新 |
-| Windows（x64） | [Shiyi-1.0.8-Windows-x64.zip](http://221.204.237.61/releases/latest/Shiyi-1.0.8-Windows-x64.zip) | 解压后双击 `拾遗错题本-1.0.8.exe`，免安装 |
-| Android 10+ | [Shiyi-1.0.8-android.apk](http://221.204.237.61/releases/latest/Shiyi-1.0.8-android.apk) | 传到手机，允许安装未知应用后直接安装 |
+| macOS（Intel） | [Shiyi-1.0.9-macOS-x64.dmg](http://221.204.237.61/releases/latest/Shiyi-1.0.9-macOS-x64.dmg)（[.zip 自动更新用](http://221.204.237.61/releases/latest/Shiyi-1.0.9-macOS-x64.zip)） | 拖入 Applications 即可；旧版可在 App 内一键更新 |
+| Windows（x64） | [Shiyi-1.0.9-Windows-x64.zip](http://221.204.237.61/releases/latest/Shiyi-1.0.9-Windows-x64.zip) | 解压后双击 `拾遗错题本-1.0.9.exe`，免安装 |
+| Android 10+ | [Shiyi-1.0.9-android.apk](http://221.204.237.61/releases/latest/Shiyi-1.0.9-android.apk) | 传到手机，允许安装未知应用后直接安装 |
 
 > 各平台的数据相互独立。换端时在「设置 → 导出备份」导出 JSON，再在新端导入即可。API Key 不写入备份。
-> 1.0.6 / 1.0.7 老用户：打开应用或切回窗口会收到「发现新版本 v1.0.8」横幅与系统通知，点「立即更新并重启 / 立即下载并安装」即可升级（旧体验 Key 停用后，未及时更新的客户端 AI 会报 401，但更新检测与自动更新仍可用）。1.0.4 / 1.0.5 老用户请手动下载安装一次 1.0.8。数据、设置与 AI 缓存都会保留。
+> 1.0.6–1.0.8 老用户：打开应用或切回窗口会收到「发现新版本 v1.0.9」横幅与系统通知，点「立即更新并重启 / 立即下载并安装」即可升级；旧版本识图会被服务端停用并提示更新（HTTP 426），请尽快升级到 1.0.9。1.0.4 / 1.0.5 老用户请手动下载安装一次 1.0.9。数据、设置与 AI 缓存都会保留。
 > 如果已经装过旧版：macOS 先完全退出旧版 App 再覆盖安装；Windows 覆盖解压到旧版目录即可；Android 用同一签名的新 APK 直接覆盖安装即可，数据会保留。
-> Windows 版请解压完整 ZIP 后运行文件夹里的 `拾遗错题本-1.0.8.exe`，不要只单独拷贝 exe（需要同目录的 dll、pak、locales、resources）。
+> Windows 版请解压完整 ZIP 后运行文件夹里的 `拾遗错题本-1.0.9.exe`，不要只单独拷贝 exe（需要同目录的 dll、pak、locales、resources）。
 
 ## 立即运行
 
