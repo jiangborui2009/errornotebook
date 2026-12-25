@@ -1025,6 +1025,7 @@ export default function App() {
             onReorderPaper={reorderPaper}
             onPrint={handlePrint}
             onAdd={() => openEntry()}
+            onOpen={(q) => setDetailId(q.id)}
           />
         )}
         {activeRoute === 'analysis' && (

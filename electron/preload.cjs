@@ -17,6 +17,6 @@ contextBridge.exposeInMainWorld('shiyiDesktop', {
   onUpdateEvent: (callback) => {
     updateEventCallback = typeof callback === 'function' ? callback : null;
   },
-  version: '1.12',
+  version: '1.13-beta',
   isDesktop: true,
 });

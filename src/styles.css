@@ -3166,3 +3166,74 @@ input[type="date"] { color-scheme: light; }
   .split-review-bar { margin-left: -15px; margin-right: -15px; padding: 10px 15px 9px; }
   .split-review-bar__back { margin-left: 0; }
 }
+
+/* =========================================================
+   自由组卷「从错题库选题」优化：录入时间排序 / 快捷筛选 / 详情入口
+   ========================================================= */
+.picker-filters__row { align-items: center; flex-wrap: wrap; }
+.picker-filters__row .search-field { min-width: 150px; }
+.picker-filters__row select.picker-sort { width: 102px; }
+.picker-filter-toggle { height: 33px; padding: 0 10px; font-size: 10.5px; gap: 5px; }
+.picker-filter-toggle > span { min-width: 15px; height: 15px; font-size: 8.5px; }
+
+.picker-quick { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+.picker-quick__label { margin-right: 1px; font-size: 9px; letter-spacing: 0.04em; color: var(--muted-2); }
+.picker-chip {
+  padding: 2px 8px; border: 1px solid var(--line-soft); border-radius: 999px;
+  background: var(--panel); color: var(--muted); font-size: 9.5px; line-height: 1.6; transition: 0.15s;
+}
+.picker-chip:hover { border-color: #c4b9a7; color: var(--ink-soft); }
+.picker-chip.is-active { border-color: rgba(178, 74, 51, 0.35); background: var(--accent-soft); color: var(--accent-dark); font-weight: 600; }
+.picker-quick__sep { width: 1px; height: 12px; margin: 0 2px; background: var(--line); }
+
+.picker-more { margin-top: 9px; padding: 10px 10px 9px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--panel-soft); }
+.picker-more__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.picker-more .field { gap: 4px; }
+.picker-more .field__label { font-size: 9.5px; }
+.picker-more .field select { width: 100%; height: 32px; min-height: 32px; padding: 4px 8px; font-size: 11px; }
+.picker-more__actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+
+.picker-chips { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-top: 8px; font-size: 9.5px; color: var(--muted-2); }
+.picker-chips > span { margin-right: 1px; }
+.picker-chips button {
+  display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px;
+  border: 1px solid var(--line-soft); border-radius: 4px; background: var(--panel);
+  color: var(--ink-soft); font-size: 9.5px;
+}
+.picker-chips button:hover { border-color: #b8ad9b; }
+.picker-chips .picker-chips__clear { border: 0; background: transparent; color: var(--accent); padding: 2px 3px; }
+
+.picker-row { align-items: flex-start; }
+.picker-row .check { margin-top: 2px; }
+.picker-row__meta { flex-wrap: wrap; gap: 5px 7px; }
+.picker-row__time { color: var(--muted); white-space: nowrap; }
+.picker-row__time svg { opacity: 0.75; }
+.picker-row__state { padding: 1px 6px; border-radius: 999px; font-size: 8.5px; font-style: normal; line-height: 1.6; white-space: nowrap; }
+.picker-row__state.is-new { background: var(--accent-soft); color: var(--accent-dark); }
+.picker-row__state.is-mastered { background: var(--green-soft); color: var(--green); }
+.picker-row__state.is-shaky { background: var(--gold-soft); color: var(--gold); }
+.picker-row__foot { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-top: 4px; font-size: 9px; color: var(--muted-2); }
+.picker-row__source { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker-row__aside { display: flex; flex: 0 0 auto; flex-direction: column; align-items: flex-end; gap: 5px; }
+.picker-row__open {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; border: 1px solid var(--line-soft); border-radius: 6px;
+  background: var(--panel); color: var(--muted);
+}
+.picker-row__open:hover { border-color: #c4b9a7; background: var(--panel-soft); color: var(--accent-dark); }
+
+.selected-box__tools { display: inline-flex; align-items: center; gap: 8px; }
+.selected-box__sort {
+  padding: 0; border: 0; background: transparent; font-size: 9px; color: var(--accent-dark);
+  text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
+}
+.selected-box__sort:hover { color: var(--accent); }
+
+@media (max-width: 720px) {
+  .picker-filters__row .search-field { flex-basis: 100%; }
+  .picker-filters__row select.picker-sort { flex: 1; width: auto; }
+  .picker-filter-toggle { flex: 0 0 auto; }
+  .picker-more__grid { grid-template-columns: 1fr 1fr; }
+  .picker-row { padding: 8px 6px; }
+  .picker-row__foot { display: none; }
+}

@@ -486,13 +486,22 @@ assert.equal(compareVersions('1.0.10', '1.0.9'), 1, '版本号应按数字比较
 assert.equal(compareVersions('1.11', '1.0.10'), 1, '两段版本号 1.11 应大于 1.0.10');
 assert.equal(compareVersions('1.11', '1.11.0'), 0, '1.11 与 1.11.0 等价');
 assert.equal(compareVersions('1.12', '1.11'), 1, '1.12 应大于 1.11');
+assert.equal(compareVersions('1.13-beta', '1.12'), 1, '测试版 1.13-beta 应大于 1.12');
+assert.equal(compareVersions('1.12', '1.13-beta'), -1, '1.12 不应大于测试版 1.13-beta');
 assert.equal(compareVersions('v1.0.5', '1.0.5'), 0);
 assert.equal(isNewerVersion('1.0.6', '1.0.5'), true);
 assert.equal(isNewerVersion('1.0.5', '1.0.5'), false);
 
+const PKG_VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 const feedRaw = JSON.parse(fs.readFileSync(new URL('../updates.json', import.meta.url), 'utf8'));
 const feed = parseUpdateFeed(feedRaw);
-assert.equal(feed.latest, APP_VERSION, 'updates.json 的 latest 应与 APP_VERSION 一致');
+assert.equal(APP_VERSION, PKG_VERSION, 'APP_VERSION 应与 package.json 版本一致');
+if (String(APP_VERSION).includes('-')) {
+  assert.ok(isNewerVersion(APP_VERSION, feed.latest), '测试版应比线上正式版新，但不写入 updates.json');
+  assert.equal(isNewerVersion(feed.latest, APP_VERSION), false, '线上正式版不应被测试版判定为有更新');
+} else {
+  assert.equal(feed.latest, APP_VERSION, '正式版 updates.json 的 latest 应与 APP_VERSION 一致');
+}
 assert.equal(feed.latest, '1.12');
 assert.ok(feed.notes.length >= 3, '更新说明应至少 3 条');
 assert.ok(feed.downloads.macos && feed.downloads.macosZip && feed.downloads.windows && feed.downloads.android, '应包含三端下载地址');
@@ -551,7 +560,7 @@ assert.ok(feed.notes.some((note) => note.includes('识图')), '更新说明应�
 assert.ok(feed.notes.some((note) => note.includes('缓存')), '更新说明应保留 AI 结果缓存说明');
 
 // ===== 1.0.10：体验 Key 按「文本框与内置 Key 完全一致」判定（含历史 Key）+ 识图服务版本门槛 =====
-assert.equal(APP_VERSION, '1.12', 'APP_VERSION 应为 1.12');
+assert.equal(APP_VERSION, PKG_VERSION, 'APP_VERSION 应与 package.json 一致');
 assert.equal(isTestApiKey(TEST_AI_KEYS.main.apiKey), true, '内置 DeepSeek 体验 Key 应被识别为体验 Key');
 assert.equal(isTestApiKey('sk-user-own-key'), false, '用户自己的 Key 不是体验 Key');
 assert.equal(isTestApiKey(''), false, '空 Key 不是体验 Key');
@@ -575,7 +584,7 @@ assert.equal(ocrHeaders[GLMOCR_VERSION_HEADER], APP_VERSION, 'GLM-OCR 请求必�
 assert.equal(ocrHeaders.Authorization, 'Bearer tok', 'GLM-OCR 请求应携带 Bearer Token');
 assert.equal(ocrHeaders['X-Shiyi-Target'], 'http://example.test/glmocr/parse', '代理请求应透传目标地址');
 assert.equal(glmOcrRequestHeaders('tok')['X-Shiyi-Target'], undefined, '直连请求不应带代理目标头');
-assert.equal(glmOcrRequestHeaders('tok')[GLMOCR_VERSION_HEADER], '1.12', '版本头应为 1.12');
+assert.equal(glmOcrRequestHeaders('tok')[GLMOCR_VERSION_HEADER], APP_VERSION, '版本头应与当前应用版本一致');
 
 const mockStore = new Map();
 const mockStorage = {
@@ -1022,7 +1031,7 @@ const EXPORT_JSON = buildModelingExport({
   appVersion: APP_VERSION,
   now: new Date('2026-12-25T00:00:00.000Z'),
 });
-assert.equal(EXPORT_JSON.appVersion, '1.12', '导出 JSON 应带应用版本');
+assert.equal(EXPORT_JSON.appVersion, APP_VERSION, '导出 JSON 应带应用版本');
 assert.equal(EXPORT_JSON.modelingVersion, 'shiyi-modeling-v1.11', '导出 JSON 应带模型版本');
 assert.equal(EXPORT_JSON.calibration.summary.n, 3, '导出 JSON 校准摘要应含 3 条带预测样本');
 assert.equal(EXPORT_JSON.calibration.reviewLog.length, 4, '导出 JSON 应包含完整复盘日志');

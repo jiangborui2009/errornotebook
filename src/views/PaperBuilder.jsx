@@ -15,14 +15,56 @@ import {
   Switch,
 } from '../components/ui.jsx';
 import PaperDocument from '../components/PaperDocument.jsx';
-import { DIFFICULTY, STAR_LABELS, SUBJECTS } from '../data/taxonomy.js';
-import { knowledgeName, subjectInfo, truncate } from '../lib/format.js';
+import { DIFFICULTY, ERROR_TYPES, STAR_LABELS, SUBJECTS } from '../data/taxonomy.js';
+import { knowledgeName, subjectInfo, truncate, formatDate } from '../lib/format.js';
+import { filteredQuestions, knowledgeOptions } from '../lib/stats.js';
 
 const STYLE_OPTIONS = [
   { id: 'questions', name: '只出题', desc: '只保留题干与答题空间，不含答案', icon: 'edit' },
   { id: 'full', name: '题目 + 解析', desc: '题目后附答案与解析，适合自测后订正', icon: 'book' },
   { id: 'review', name: '只错因复盘', desc: '题目 + 我的错因 + 正确思路，专攻二次复盘', icon: 'target' },
 ];
+
+const DEFAULT_PICKER_FILTERS = {
+  subject: 'all',
+  knowledge: 'all',
+  difficulty: 'all',
+  mistakeType: 'all',
+  stars: 'all',
+  time: 'all',
+  status: 'all',
+  query: '',
+  // 1.12+ 选题默认按最新录入排序，找刚录的错题不用再翻页
+  sort: 'newest',
+};
+
+const STATUS_LABELS = { due: '今日到期', new: '从未复盘', mastered: '已掌握', favorite: '已收藏' };
+const QUICK_STATUS = [
+  { id: 'new', label: '未复盘' },
+  { id: 'due', label: '今日到期' },
+  { id: 'favorite', label: '已收藏' },
+];
+const QUICK_TIME = ['all', '7', '30', '90'];
+
+function entryTimeLabel(input) {
+  if (!input) return '';
+  const date = new Date(input);
+  if (Number.isNaN(date.getTime())) return '';
+  const now = new Date();
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  const pad = (n) => String(n).padStart(2, '0');
+  if (date.toDateString() === now.toDateString()) return `今天 ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  if (date.toDateString() === yesterday.toDateString()) return '昨天';
+  const prefix = date.getFullYear() === now.getFullYear() ? '' : `${date.getFullYear()}.`;
+  return `${prefix}${pad(date.getMonth() + 1)}.${pad(date.getDate())}`;
+}
+
+function reviewState(q) {
+  if (!q.reviewCount) return { label: '未复盘', tone: 'is-new' };
+  if (q.mastery === 'mastered') return { label: '已掌握', tone: 'is-mastered' };
+  return { label: '待巩固', tone: 'is-shaky' };
+}
 
 export default function PaperBuilder({
   questions,
@@ -35,8 +77,10 @@ export default function PaperBuilder({
   onReorderPaper,
   onPrint,
   onAdd,
+  onOpen,
 }) {
-  const [filters, setFilters] = useState({ subject: 'all', query: '', difficulty: 'all', stars: 'all' });
+  const [filters, setFilters] = useState({ ...DEFAULT_PICKER_FILTERS });
+  const [showMoreFilters, setShowMoreFilters] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [mobileSettings, setMobileSettings] = useState(false);
 
@@ -49,20 +93,51 @@ export default function PaperBuilder({
     () => paperIds.map((id) => questions.find((q) => q.id === id)).filter(Boolean),
     [paperIds, questions],
   );
-  const list = useMemo(() => {
-    return questions
-      .filter((q) => {
-        if (filters.subject !== 'all' && q.subject !== filters.subject) return false;
-        if (filters.difficulty !== 'all' && Number(q.difficulty) !== Number(filters.difficulty)) return false;
-        if (filters.stars !== 'all' && Number(q.stars) < Number(filters.stars)) return false;
-        if (filters.query.trim()) {
-          const text = [q.stem, q.answer, q.wrongReason, knowledgeName(q.subject, q.knowledge)].join(' ').toLowerCase();
-          if (!text.includes(filters.query.trim().toLowerCase())) return false;
-        }
-        return true;
-      })
-      .sort((a, b) => b.stars - a.stars || b.difficulty - a.difficulty);
-  }, [questions, filters]);
+  // 复用错题库的筛选/排序口径：可按录入时间、知识点、错因、星级、复盘状态过滤
+  const list = useMemo(() => filteredQuestions(questions, filters), [questions, filters]);
+  const knowledgeList = useMemo(() => knowledgeOptions(questions, filters.subject), [questions, filters.subject]);
+  const moreActive = ['knowledge', 'difficulty', 'mistakeType', 'stars'].filter((key) => filters[key] !== 'all').length;
+  const allVisibleSelected = list.length > 0 && list.every((q) => paperIds.includes(q.id));
+
+  const chips = [];
+  if (filters.knowledge !== 'all') {
+    const item = knowledgeList.find((entry) => entry.id === filters.knowledge);
+    chips.push({ key: 'knowledge', label: item ? item.name : filters.knowledge });
+  }
+  if (filters.difficulty !== 'all') chips.push({ key: 'difficulty', label: `难度 ${DIFFICULTY[filters.difficulty]?.name || filters.difficulty}` });
+  if (filters.mistakeType !== 'all') chips.push({ key: 'mistakeType', label: `错因 ${filters.mistakeType}` });
+  if (filters.stars !== 'all') chips.push({ key: 'stars', label: `${filters.stars} 星及以上` });
+  if (filters.time !== 'all') chips.push({ key: 'time', label: `近 ${filters.time} 天录入` });
+  if (filters.status !== 'all') chips.push({ key: 'status', label: STATUS_LABELS[filters.status] || filters.status });
+
+  function setFilter(key, value) {
+    setFilters((prev) => ({
+      ...prev,
+      [key]: value,
+      ...(key === 'subject' ? { knowledge: 'all' } : {}),
+    }));
+  }
+
+  function clearFilters() {
+    setFilters({ ...DEFAULT_PICKER_FILTERS });
+  }
+
+  function toggleSelectAll() {
+    if (!list.length) return;
+    if (allVisibleSelected) {
+      list.forEach((q) => paperIds.includes(q.id) && onTogglePaper(q.id));
+    } else {
+      list.forEach((q) => !paperIds.includes(q.id) && onTogglePaper(q.id));
+    }
+  }
+
+  function sortSelectedByEntry() {
+    if (selected.length < 2) return;
+    const ordered = [...selected]
+      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+      .map((q) => q.id);
+    onReorderPaper(ordered);
+  }
 
   function update(key, value) {
     onUpdatePaperSettings({ [key]: value });
@@ -120,48 +195,139 @@ export default function PaperBuilder({
           <header className="paper-selector__head">
             <div>
               <h2>从错题库选题</h2>
-              <p>共 {questions.length} 道，已选 {selected.length} 道</p>
+              <p>
+                共 {questions.length} 道
+                {list.length !== questions.length ? ` · 当前命中 ${list.length} 道` : ''}
+                ，已选 {selected.length} 道
+              </p>
             </div>
-            <button
-              type="button"
-              className="link-action"
-              onClick={() => {
-                if (list.every((q) => paperIds.includes(q.id))) {
-                  list.forEach((q) => paperIds.includes(q.id) && onTogglePaper(q.id));
-                } else {
-                  list.forEach((q) => !paperIds.includes(q.id) && onTogglePaper(q.id));
-                }
-              }}
-            >
-              {list.length && list.every((q) => paperIds.includes(q.id)) ? '取消当前' : '全选当前'}
-            </button>
+            {list.length > 0 && (
+              <button type="button" className="link-action" onClick={toggleSelectAll}>
+                {allVisibleSelected ? `取消当前（${list.length}）` : `全选当前（${list.length}）`}
+              </button>
+            )}
           </header>
           <div className="picker-filters">
-            <SubjectTabsCompact value={filters.subject} onChange={(v) => setFilters((f) => ({ ...f, subject: v }))} questions={questions} subjects={subjects} />
+            <SubjectTabsCompact value={filters.subject} onChange={(v) => setFilter('subject', v)} questions={questions} subjects={subjects} />
             <div className="picker-filters__row">
               <label className="search-field search-field--sm">
                 <Icon name="search" size={15} />
                 <input
                   value={filters.query}
-                  onChange={(e) => setFilters((f) => ({ ...f, query: e.target.value }))}
-                  placeholder="搜索题目 / 知识点"
+                  onChange={(e) => setFilter('query', e.target.value)}
+                  placeholder="搜索题目 / 错因 / 标签"
                 />
+                {filters.query && (
+                  <button type="button" onClick={() => setFilter('query', '')} aria-label="清空搜索">
+                    <Icon name="close" size={13} />
+                  </button>
+                )}
               </label>
-              <select value={filters.difficulty} onChange={(e) => setFilters((f) => ({ ...f, difficulty: e.target.value }))}>
-                <option value="all">全部难度</option>
-                {[1, 2, 3, 4, 5].map((d) => <option key={d} value={d}>D{d} {DIFFICULTY[d].name}</option>)}
+              <select
+                className="picker-sort"
+                value={filters.sort}
+                onChange={(e) => setFilter('sort', e.target.value)}
+                aria-label="排序方式"
+                title="排序方式"
+              >
+                <option value="newest">最新录入</option>
+                <option value="oldest">最早录入</option>
+                <option value="priority">重要度优先</option>
+                <option value="difficulty">难度优先</option>
+                <option value="unreviewed">待复盘优先</option>
               </select>
-              <select value={filters.stars} onChange={(e) => setFilters((f) => ({ ...f, stars: e.target.value }))}>
-                <option value="all">全部星级</option>
-                {[5, 4, 3, 2].map((s) => <option key={s} value={s}>{s} 星及以上</option>)}
-              </select>
+              <button
+                type="button"
+                className={`filter-toggle picker-filter-toggle ${showMoreFilters || moreActive ? 'is-active' : ''}`}
+                onClick={() => setShowMoreFilters((v) => !v)}
+                aria-expanded={showMoreFilters}
+              >
+                <Icon name="filter" size={15} />
+                筛选
+                {moreActive > 0 && <span>{moreActive}</span>}
+              </button>
             </div>
+            <div className="picker-quick" role="group" aria-label="快捷筛选">
+              <span className="picker-quick__label">录入时间</span>
+              {QUICK_TIME.map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={`picker-chip ${filters.time === value ? 'is-active' : ''}`}
+                  onClick={() => setFilter('time', value)}
+                >
+                  {value === 'all' ? '全部' : `近 ${value} 天`}
+                </button>
+              ))}
+              <i className="picker-quick__sep" aria-hidden="true" />
+              {QUICK_STATUS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`picker-chip ${filters.status === item.id ? 'is-active' : ''}`}
+                  onClick={() => setFilter('status', filters.status === item.id ? 'all' : item.id)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            {showMoreFilters && (
+              <div className="picker-more">
+                <div className="filter-panel__grid picker-more__grid">
+                  <Field label="知识点">
+                    <select value={filters.knowledge} onChange={(e) => setFilter('knowledge', e.target.value)}>
+                      <option value="all">全部知识点</option>
+                      {knowledgeList.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="难度">
+                    <select value={filters.difficulty} onChange={(e) => setFilter('difficulty', e.target.value)}>
+                      <option value="all">全部难度</option>
+                      {[1, 2, 3, 4, 5].map((d) => <option key={d} value={d}>D{d} · {DIFFICULTY[d].name}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="错误类型">
+                    <select value={filters.mistakeType} onChange={(e) => setFilter('mistakeType', e.target.value)}>
+                      <option value="all">全部错因</option>
+                      {ERROR_TYPES.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="星级">
+                    <select value={filters.stars} onChange={(e) => setFilter('stars', e.target.value)}>
+                      <option value="all">全部星级</option>
+                      {[5, 4, 3, 2, 1].map((s) => <option key={s} value={s}>{s} 星及以上 · {STAR_LABELS[s]}</option>)}
+                    </select>
+                  </Field>
+                </div>
+                <div className="picker-more__actions">
+                  <Button variant="ghost" size="sm" onClick={clearFilters}>重置全部筛选</Button>
+                  <Button variant="secondary" size="sm" onClick={() => setShowMoreFilters(false)}>收起</Button>
+                </div>
+              </div>
+            )}
+            {(chips.length > 0 || filters.query) && (
+              <div className="picker-chips">
+                <span>已筛选</span>
+                {filters.query && (
+                  <button type="button" onClick={() => setFilter('query', '')}>
+                    搜索 “{filters.query}” <Icon name="close" size={11} />
+                  </button>
+                )}
+                {chips.map((chip) => (
+                  <button type="button" key={chip.key} onClick={() => setFilter(chip.key, 'all')}>
+                    {chip.label} <Icon name="close" size={11} />
+                  </button>
+                ))}
+                <button type="button" className="picker-chips__clear" onClick={clearFilters}>清除全部</button>
+              </div>
+            )}
           </div>
 
           <div className="picker-list">
             {list.map((q) => {
               const checked = paperIds.includes(q.id);
               const subject = subjectInfo(q.subject);
+              const state = reviewState(q);
               return (
                 <article key={q.id} className={`picker-row ${checked ? 'is-selected' : ''}`}>
                   <label className="check">
@@ -174,15 +340,46 @@ export default function PaperBuilder({
                       <span>{knowledgeName(q.subject, q.knowledge)}</span>
                       <DifficultyBadge level={q.difficulty} compact />
                       <span className="picker-row__stars">{q.stars}★</span>
+                      <span className="picker-row__time" title={`录入于 ${formatDate(q.createdAt, 'YYYY.MM.DD HH:mm')}`}>
+                        <Icon name="clock" size={11} />{entryTimeLabel(q.createdAt)}
+                      </span>
+                      <span className={`picker-row__state ${state.tone}`}>{state.label}</span>
                     </div>
-                    <p>{truncate(q.stem, 95)}</p>
+                    <p>{truncate(q.stem, 105)}</p>
+                    {(q.source || q.tags?.length > 0) && (
+                      <div className="picker-row__foot">
+                        {q.source && <span className="picker-row__source">{truncate(q.source, 26)}</span>}
+                        {q.tags?.slice(0, 3).map((tag) => (
+                          <span className="tag tag--tiny" key={tag}>#{tag}</span>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                  <span className="picker-row__error">{q.mistakeType}</span>
+                  <div className="picker-row__aside">
+                    <span className="picker-row__error">{q.mistakeType}</span>
+                    <button
+                      type="button"
+                      className="picker-row__open"
+                      onClick={() => onOpen?.(q)}
+                      title="查看题目详情（不离开选题）"
+                      aria-label="查看题目详情"
+                    >
+                      <Icon name="chevronRight" size={14} />
+                    </button>
+                  </div>
                 </article>
               );
             })}
             {!list.length && (
-              <EmptyState compact icon="search" title="没有匹配的错题" description="调整筛选条件，或先录入新错题。" action={<Button size="sm" variant="secondary" onClick={onAdd}>录入错题</Button>} />
+              <EmptyState
+                compact
+                icon="search"
+                title={questions.length ? '没有匹配的错题' : '错题库还是空的'}
+                description={questions.length ? '放宽筛选条件，或清除时间/状态快捷筛选再试。' : '先录入一道错题，再回来组卷。'}
+                action={questions.length
+                  ? <Button size="sm" variant="secondary" onClick={clearFilters}>清除筛选</Button>
+                  : <Button size="sm" variant="secondary" onClick={onAdd}>录入错题</Button>}
+              />
             )}
           </div>
         </section>
@@ -261,7 +458,19 @@ export default function PaperBuilder({
             <div className="selected-box">
               <div className="selected-box__head">
                 <span>已选题目</span>
-                <span>{selected.length}</span>
+                <span className="selected-box__tools">
+                  {selected.length > 1 && (
+                    <button
+                      type="button"
+                      className="selected-box__sort"
+                      onClick={sortSelectedByEntry}
+                      title="按录入时间从新到旧重排试卷题目顺序"
+                    >
+                      按录入时间排
+                    </button>
+                  )}
+                  <span>{selected.length}</span>
+                </span>
               </div>
               {selected.length ? (
                 <ol className="selected-list">

@@ -158,7 +158,7 @@ function createWindow() {
   });
 
   win.once('ready-to-show', () => win.show());
-  win.webContents.setUserAgent(win.webContents.getUserAgent() + ' ShiyiDesktop/1.12');
+  win.webContents.setUserAgent(win.webContents.getUserAgent() + ' ShiyiDesktop/1.13-beta');
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) shell.openExternal(url);
     return { action: 'deny' };
@@ -225,7 +225,7 @@ function downloadToFile(urlString, destPath, onProgress, redirects = 0) {
     const client = parsed.protocol === 'https:' ? https : http;
     const request = client.get(
       parsed,
-      { headers: { 'User-Agent': 'ShiyiUpdater/1.12', Accept: '*/*' } },
+      { headers: { 'User-Agent': 'ShiyiUpdater/1.13-beta', Accept: '*/*' } },
       (response) => {
         const status = response.statusCode || 0;
         if (status >= 300 && status < 400 && response.headers.location && redirects < 8) {
