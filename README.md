@@ -2,9 +2,38 @@
 
 面向高三语数英 + 物化生史地政六选三的纯应试错题本。当前交付 **Web / PWA / macOS（Intel）/ Windows（x64）/ Android** 版本，移动端优先。
 
-本次更新重点（1.0.10）：**修复体验 Key 的判定方式**——不再依赖「是否等于当前内置 Key」，而是文本框内容与所有曾发布过的内置体验 Key（含 1.0.4–1.0.7 的旧 DeepSeek 体验 Key）完全一致即锁定不可查看，升级后保留下来的旧体验 Key 不再被误判为「自己的 Key」；同时锁定内置 GLM-OCR 服务密钥的显示。在线识图版本门槛随最新版本升级到 1.0.10（1.0.9 及更早版本被服务端停用并提示更新）。当前版本 **1.0.10**。
+本次更新重点（1.11）：**自动分题**（同一张照片识别到多道题时勾选目标题目、分条录入，并按题目区域裁剪原图）+ **模型中心提前接入做校准数据收集**（复盘时自动积累预测与自评数据，只存本机，支持导出 CSV/JSON）。版本号精简为两段 **1.11**；在线识图版本门槛同步升到 1.11。
 
-> 完整功能说明（1.0.2 基线）：[docs/功能说明-1.0.2.md](docs/功能说明-1.0.2.md)；1.0.3–1.0.10 新增内容见下方「1.0.10 更新重点」「1.0.9 更新重点」「1.0.8 更新重点」「1.0.7 更新重点」「1.0.6 更新重点」「1.0.5 更新重点」「首次使用引导与选科」「菜单结构」和「验证记录」。
+> 完整功能说明（1.0.2 基线）：[docs/功能说明-1.0.2.md](docs/功能说明-1.0.2.md)；1.0.3–1.11 新增内容见下方「1.11 更新重点」「1.0.10 更新重点」「1.0.9 更新重点」「1.0.8 更新重点」「1.0.7 更新重点」「1.0.6 更新重点」「1.0.5 更新重点」「首次使用引导与选科」「菜单结构」和「验证记录」。
+
+## 1.11 更新重点
+
+### 1. 自动分题：同一张照片多道题 → 勾选 → 分条录入
+
+- **识别边界**：新增 `src/lib/splitter.js`（纯函数）。从 OCR 文本 / GLM-OCR 版面块中找「顶层题号」行，支持 `1. 已知…`、`1．`、`1、`、`1)`、`第 3 题 …`；只接受**题号严格递增（相邻差 ≤ 5）且至少 2 道**的最长链，避免把 `1.5 倍`、`8:30`、`（1）` 小问误判成新题。`(1)(2)` 小问留在同一道题内；照片从第 12 题开始也能正确识别。
+- **按题裁剪原图**：GLM-OCR 的 `json_result` 自带版面块 `bbox_2d`（0–1000 归一化坐标）。`splitMultiQuestion()` 把同一题的版面块取并集交给 `cropImageRegion()` 裁剪，每题保存独立原图；AI 识图 / 本地 OCR 没有版面信息时退回纯文本分题，并把整张图挂到每道题上。
+- **勾选界面**：`EntryModal` 识别到多题后不直接填表，而是展示「识别到 N 道题」面板：每道题有复选框、题号、自动匹配的学科与知识点（**以步骤 01 所选学科为准**，只在该学科内匹配知识点）、答案/解析预览与裁剪缩略图，支持全选 / 全不选；底部「分条录入所选（N）」批量保存为独立错题，「合并为一道题」保留旧行为。
+- **数据**：每条分题错题写入 `splitFrom: { groupId, index, total, number }` 元数据；批量保存时逐条静默写入，完成后统一提示「已分条录入 N 道题」，弹窗自动清空可继续录入下一张。
+
+### 2. 模型中心提前接入（1.11 数据收集版）
+
+原计划随 v2.0 发布的数学建模框架提前进 1.11，数据 schema 升级到 **v2**（自动迁移旧数据），入口在「更多 → 模型中心」，含五个页签：**校准闭环、诊断 2.0、提分模拟器、N1 实验、模型卡**。详见 [docs/1.11-建模框架.md](docs/1.11-建模框架.md)。
+
+- **数据怎么收集（不需要额外操作）**：
+  - 今日复盘：题目展示后、结果出现前，`predictReviewProbability()` 先生成 `p_good` 并写入复盘记录（`predictedP / predictedModel / predictedAt`），预测结果显示前**不展示给用户**，避免锚定。
+  - 自评概率：题目下方滑块**只有主动拖动才记录** `confidenceP`（不拖动不记录，避免默认值污染自评对照数据）。
+  - 复盘结果 `good / fuzzy / bad` 写入 `reviewRecords` 后，校准报告以滚动样本外方式计算 Brier、对数损失、ECE、BSS，并对照「全局通过率」「上次结果」两个基线。
+  - 模拟器回测：记录情景预测后考后补实际得分（`simulatorLogs`）；N1 配对实验写入 `n1.pairs`。
+  - 全部数据存在本机 IndexedDB / localStorage，**不上传**；`stats.js` 同时给知识点与学科补上 Wilson 95% 区间与「证据不足」标记。
+- **引导**：校准闭环页顶部新增 `CollectionGuide` 数据收集面板，显示四类样本进度（复盘预测 n/30、自评对照 n/30、模拟器回测 n/3、N1 配对 P/40），每项带「还差什么 / 解锁什么」说明和跳转按钮；老用户一进来就知道数据从哪来、自己攒了多少。
+- **导出（给自己的研究用）**：`src/lib/modeling/exportData.js` 提供「校准数据 CSV」（每条复盘一行：预测、自评、结果、Brier 与两个基线）和「完整建模 JSON」（校准摘要+日志、N1 配对与分析、模拟器日志与回测、当前权重配置），文件名带版本与日期戳，便于归档。
+- **复核入口**：复盘完成页显示校准卡片与本轮正确率 Wilson 区间；总览 / 薄弱分析展示样本数与区间、「证据不足」徽章。
+- 说明：这是**数据收集版**，样本少时校准报告会明确标注小样本，不把预测写进主推荐顺序；样本 ≥ 30 条后预测模型自动从分层 Beta 平滑切换为岭正则逻辑回归。
+
+### 3. 版本号两段化与识图版本门槛
+
+- 版本号简化为两段：`package.json`、`APP_VERSION`、Electron UA、Android `versionName 1.11 / versionCode 12`、三端脚本、`updates.json` 全部统一为 **1.11**；`compareVersions` 仍按数字段比较（1.11 > 1.0.10）。
+- 服务器 nginx 的 `X-Shiyi-Version` 门槛同步升级为 `1.11`（旧配置备份 `glmocr.conf.bak-1.0.10`）：1.0.10 及更早版本调用 `/glmocr/parse` 返回 **426 + 中文更新提示**，1.11 客户端收到后弹出不可关闭的强制更新窗口。
 
 ## 1.0.10 更新重点
 
@@ -118,18 +147,18 @@
 
 ## 已打包产物
 
-安装包托管在 [服务器安装包列表](http://221.204.237.61/releases/latest/)（服务器只保留最新版本）；本机 1.0.10 全平台产物在 `release/v1.0.10/`（不进 Git），1.0.9 及更早版本保留在 `release/v1.0.9/`、`release/v1.0.8/`、`release/v1.0.7/`、`release/v1.0.6/`、`release/v1.0.5/`、`release/v1.0.4/` 与 `release/archive/`。
+安装包托管在 [服务器安装包列表](http://221.204.237.61/releases/latest/)（服务器只保留最新版本）；本机 1.11 全平台产物在 `release/v1.11/`（不进 Git），1.0.10 及更早版本保留在 `release/v1.0.10/`、`release/v1.0.9/` 等目录与 `release/archive/`。
 
 | 平台 | 文件（服务器 /releases/latest/） | 说明 |
 | --- | --- | --- |
-| macOS（Intel） | [Shiyi-1.0.10-macOS-x64.dmg](http://221.204.237.61/releases/latest/Shiyi-1.0.10-macOS-x64.dmg)（[.zip 自动更新用](http://221.204.237.61/releases/latest/Shiyi-1.0.10-macOS-x64.zip)） | 拖入 Applications 即可；旧版可在 App 内一键更新 |
-| Windows（x64） | [Shiyi-1.0.10-Windows-x64.zip](http://221.204.237.61/releases/latest/Shiyi-1.0.10-Windows-x64.zip) | 解压后双击 `拾遗错题本-1.0.10.exe`，免安装 |
-| Android 10+ | [Shiyi-1.0.10-android.apk](http://221.204.237.61/releases/latest/Shiyi-1.0.10-android.apk) | 传到手机，允许安装未知应用后直接安装 |
+| macOS（Intel） | [Shiyi-1.11-macOS-x64.dmg](http://221.204.237.61/releases/latest/Shiyi-1.11-macOS-x64.dmg)（[.zip 自动更新用](http://221.204.237.61/releases/latest/Shiyi-1.11-macOS-x64.zip)） | 拖入 Applications 即可；旧版可在 App 内一键更新 |
+| Windows（x64） | [Shiyi-1.11-Windows-x64.zip](http://221.204.237.61/releases/latest/Shiyi-1.11-Windows-x64.zip) | 解压后双击 `拾遗错题本-1.11.exe`，免安装 |
+| Android 10+ | [Shiyi-1.11-android.apk](http://221.204.237.61/releases/latest/Shiyi-1.11-android.apk) | 传到手机，允许安装未知应用后直接安装 |
 
 > 各平台的数据相互独立。换端时在「设置 → 导出备份」导出 JSON，再在新端导入即可。API Key 不写入备份。
-> 1.0.6–1.0.9 老用户：打开应用或切回窗口会收到「发现新版本 v1.0.10」横幅与系统通知，点「立即更新并重启 / 立即下载并安装」即可升级；1.0.9 及更早版本识图会被服务端停用并提示更新（HTTP 426）。1.0.4 / 1.0.5 老用户请手动下载安装一次 1.0.10。数据、设置与 AI 缓存都会保留。
+> 1.0.6–1.0.10 老用户：打开应用或切回窗口会收到「发现新版本 v1.11」横幅与系统通知，点「立即更新并重启 / 立即下载并安装」即可升级；1.0.10 及更早版本识图会被服务端停用并提示更新（HTTP 426）。1.0.4 / 1.0.5 老用户请手动下载安装一次 1.11。数据、设置与 AI 缓存都会保留。
 > 如果已经装过旧版：macOS 先完全退出旧版 App 再覆盖安装；Windows 覆盖解压到旧版目录即可；Android 用同一签名的新 APK 直接覆盖安装即可，数据会保留。
-> Windows 版请解压完整 ZIP 后运行文件夹里的 `拾遗错题本-1.0.10.exe`，不要只单独拷贝 exe（需要同目录的 dll、pak、locales、resources）。
+> Windows 版请解压完整 ZIP 后运行文件夹里的 `拾遗错题本-1.11.exe`，不要只单独拷贝 exe（需要同目录的 dll、pak、locales、resources）。
 
 ## 立即运行
 
@@ -437,6 +466,7 @@ ANDROID_SDK_ROOT=/path/to/android-sdk JAVA_HOME=/path/to/jdk17 ./scripts/build-a
 - 1.0.6：更新源改为自建服务器（`updates.json` 与 `/releases/latest/` 实测 200、CORS、Range 206、文件大小与 SHA-256 和本地一致）；服务器安装包目录只保留 1.0.6 四个包；`node scripts/smoke.mjs` 新增平台选包、更新按钮文案、桥接检测与 1.0.6 公告过滤测试通过；`vite build` 通过；macOS 更新替换脚本用临时假 `.app` 验证「旧目录 → 备份、新应用替换、打开新版本、清理临时目录」通过；Android APK 构建通过（versionCode 7 / versionName 1.0.6、v3 签名、含 `REQUEST_INSTALL_PACKAGES` 与 `ApkProvider`）；Windows ZIP 与 macOS DMG/ZIP 已生成。Windows 更新脚本与 Android 真机安装流程未在对应设备上实机验证。
 - 1.0.7：`node scripts/smoke.mjs` 新增默认关闭思考 / 旧默认 low→off 迁移 / 主动设置保留、AI 缓存写入读取删除过期与 60 条裁剪、上下文条数裁剪、通知已读去重字段、更新检查间隔与 1.0.7 公告过滤测试通过；`vite build` 通过；24 道示例错题上下文 JSON 由 4329 字符降到 2565 字符（约 −41%）；同一分析提示词实测低思考 2395 completion tokens（思考 767）→ 关闭思考 1799 tokens。
 - 1.0.8：内置体验 Key 替换为新 Key（`/models` 校验通过）；`node scripts/smoke.mjs` 与 `vite build` 通过；三端重新打包到 `release/v1.0.8/`（Android versionCode 9 / versionName 1.0.8）；服务器 `/releases/latest/` 已替换为 1.0.8 四个包、`updates.json` 指向 1.0.8。
+- 1.11：`node scripts/smoke.mjs` 新增自动分题（题号链、括号小问不误拆、小数/时间排除、从第 12 题开始、GLM-OCR 版面 bbox 并集与像素坐标换算）与建模导出（CSV 列/BOM/Brier、JSON 结构）断言并全部通过；Electron 预览端到端实测（模拟 GLM-OCR 响应 + 画布上传多题照片）：勾选 3 题→取消第 2 题→分条录入 2 道，错题库 24→26 条，两条均带 `splitFrom`、数学知识点与按题裁剪的 JPEG 原图；复盘实测不拖自评滑块只写 `predictedP`、拖动到 85% 后写入 `confidenceP=0.85`；模型中心显示数据收集进度（预测/自评/回测/N1）与导出按钮，校准报告正常。三端 1.11 包生成并校验（macOS CFBundle 1.11、Windows asar 内置 `ShiyiDesktop/1.11` 与 1.11 前端、Android versionCode 12 / versionName 1.11 / 同签名 v3 证书一致）；服务器 `/releases/latest/` 为 1.11 四包（SHA-256 与本地一致），nginx 门槛 1.11：无头与 1.0.10 头返回 426 中文提示，1.11 头可穿透；线上 `updates.json.latest = 1.11`。
 
 ## 已知边界
 

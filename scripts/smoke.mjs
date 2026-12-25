@@ -73,6 +73,74 @@ import { mergeSnapshots } from '../src/lib/sync.js';
 import { validateImport } from '../src/lib/storage.js';
 import { checkinStats, monthCalendar } from '../src/lib/checkins.js';
 import { buildEssayHtml, countEssayChars, essayTitle } from '../src/lib/essay.js';
+import {
+  CRITERIA_IDS,
+  ahpWeights,
+  buildDefaultAhpMatrix,
+  combineWeights,
+  entropyWeights,
+  normalizeAhpMatrix,
+  validateAhpMatrix,
+} from '../src/lib/modeling/weights.js';
+import {
+  betaPosterior,
+  brierScore,
+  brierSkillScore,
+  calibrationBuckets,
+  expectedCalibrationError,
+  logLoss,
+  quantile,
+  spearmanCorrelation,
+  wilsonInterval,
+  wilsonPercent,
+} from '../src/lib/modeling/metrics.js';
+import { buildKnowledgeIndicators } from '../src/lib/modeling/indicators.js';
+import { priorityMatrix, topsis } from '../src/lib/modeling/topsis.js';
+import { buildDiagnosisSnapshot } from '../src/lib/modeling/diagnosis.js';
+import {
+  collectTrainingRows,
+  fitLogistic,
+  predictReviewProbability,
+  sigmoid,
+} from '../src/lib/modeling/predict.js';
+import { mulberry32, sampleBeta } from '../src/lib/modeling/rng.js';
+import {
+  buildSevenDayPlan,
+  buildSimulatorPoints,
+  marginalValues,
+  simulateExam,
+  thetaPosterior,
+} from '../src/lib/modeling/montecarlo.js';
+import {
+  buildCalibrationReport,
+  collectReviewLog,
+  evaluateSimulatorBacktest,
+} from '../src/lib/modeling/backtest.js';
+import {
+  analyzePairedExperiment,
+  cohensKappa,
+  exactMcNemarP,
+  minimumDetectableEffect,
+  normalizeN1,
+  pairAllocation,
+  pairedBootstrapCI,
+  randomizationTable,
+  validatePairInput,
+} from '../src/lib/modeling/n1.js';
+import { buildModelCard, modelCardToMarkdown } from '../src/lib/modeling/modelCard.js';
+import {
+  splitBlockPreview,
+  splitMultiQuestion,
+  matchQuestionMarker,
+  normalizeLayoutBlocks,
+  pickQuestionChain,
+} from '../src/lib/splitter.js';
+import { buildCalibrationCsv, buildModelingExport, exportStamp } from '../src/lib/modeling/exportData.js';
+import {
+  DEFAULT_MODELING,
+  N1_SEED,
+  normalizeModelingSettings,
+} from '../src/lib/modeling/config.js';
 
 assert.equal(
   maxTokensFor({ provider: 'zhipu', baseUrl: 'https://open.bigmodel.cn/api/paas/v4' }, 3200),
@@ -415,6 +483,8 @@ assert.equal(parseExamTablesFromMarkdown('纯文字，没有表格').main, null,
 
 assert.equal(compareVersions('1.0.5', '1.0.4'), 1);
 assert.equal(compareVersions('1.0.10', '1.0.9'), 1, '版本号应按数字比较');
+assert.equal(compareVersions('1.11', '1.0.10'), 1, '两段版本号 1.11 应大于 1.0.10');
+assert.equal(compareVersions('1.11', '1.11.0'), 0, '1.11 与 1.11.0 等价');
 assert.equal(compareVersions('v1.0.5', '1.0.5'), 0);
 assert.equal(isNewerVersion('1.0.6', '1.0.5'), true);
 assert.equal(isNewerVersion('1.0.5', '1.0.5'), false);
@@ -422,7 +492,7 @@ assert.equal(isNewerVersion('1.0.5', '1.0.5'), false);
 const feedRaw = JSON.parse(fs.readFileSync(new URL('../updates.json', import.meta.url), 'utf8'));
 const feed = parseUpdateFeed(feedRaw);
 assert.equal(feed.latest, APP_VERSION, 'updates.json 的 latest 应与 APP_VERSION 一致');
-assert.equal(feed.latest, '1.0.10');
+assert.equal(feed.latest, '1.11');
 assert.ok(feed.notes.length >= 3, '更新说明应至少 3 条');
 assert.ok(feed.downloads.macos && feed.downloads.macosZip && feed.downloads.windows && feed.downloads.android, '应包含三端下载地址');
 assert.deepEqual(UPDATE_FEED_URLS, ['http://221.204.237.61/updates.json'], '更新源应只使用自建服务器');
@@ -431,7 +501,7 @@ assert.equal(UPDATE_FOCUS_GAP, 5 * 60 * 1000, '切回前台超过 5 分钟重新
 assert.equal(RELEASES_PAGE, 'http://221.204.237.61/releases/latest/');
 for (const key of ['macos', 'macosZip', 'windows', 'android']) {
   assert.ok(feed.downloads[key].startsWith('http://221.204.237.61/releases/latest/'), `${key} 下载地址应指向自建服务器`);
-  assert.ok(feed.downloads[key].includes('1.0.10'), `${key} 下载地址应包含版本号`);
+  assert.ok(feed.downloads[key].includes('1.11'), `${key} 下载地址应包含版本号`);
 }
 
 // 1.0.6 应用内更新：平台选择与按钮文案
@@ -454,13 +524,13 @@ const envNode = detectUpdateEnvironment(null);
 assert.equal(envNode.desktop, false, '无桌面桥接时不能自动更新');
 assert.equal(envNode.android, false, '无 Android 桥接时不能自动更新');
 
-const notices = filterActiveNotices(feed.notices, { seen: [], version: '1.0.10', now: Date.parse('2026-12-20T00:00:00Z') });
-assert.equal(notices.length, 1, '1.0.10 用户应看到一次升级公告');
-assert.equal(notices[0].id, 'v1.0.10-upgrade', '1.0.10 公告应为更新公告');
-assert.equal(filterActiveNotices(feed.notices, { seen: ['v1.0.10-upgrade'], version: '1.0.10', now: Date.parse('2026-12-20T00:00:00Z') }).length, 0, '读过的公告不应重复推送');
-assert.equal(filterActiveNotices(feed.notices, { seen: [], version: '1.0.10', now: Date.parse('2027-07-01T00:00:00Z') }).length, 0, '过期公告不应推送');
-assert.equal(filterActiveNotices(feed.notices, { seen: [], version: '1.0.9', now: Date.parse('2026-12-20T00:00:00Z') }).length, 0, '低于 minVersion 不推送');
-assert.equal(filterActiveNotices(feed.notices, { seen: [], version: '1.0.8', now: Date.parse('2026-12-20T00:00:00Z') }).length, 0, '低于 minVersion 不推送');
+const notices = filterActiveNotices(feed.notices, { seen: [], version: '1.11', now: Date.parse('2026-12-25T00:00:00Z') });
+assert.equal(notices.length, 1, '1.11 用户应看到一次升级公告');
+assert.equal(notices[0].id, 'v1.11-upgrade', '1.11 公告应为更新公告');
+assert.equal(filterActiveNotices(feed.notices, { seen: ['v1.11-upgrade'], version: '1.11', now: Date.parse('2026-12-25T00:00:00Z') }).length, 0, '读过的公告不应重复推送');
+assert.equal(filterActiveNotices(feed.notices, { seen: [], version: '1.11', now: Date.parse('2027-07-01T00:00:00Z') }).length, 0, '过期公告不应推送');
+assert.equal(filterActiveNotices(feed.notices, { seen: [], version: '1.0.10', now: Date.parse('2026-12-25T00:00:00Z') }).length, 0, '低于 minVersion 不推送');
+assert.equal(filterActiveNotices(feed.notices, { seen: [], version: '1.0.9', now: Date.parse('2026-12-25T00:00:00Z') }).length, 0, '低于 minVersion 不推送');
 
 // ===== 1.0.7：降本改造（默认关闭思考、缓存复用、通知去重） =====
 assert.equal(normalizeThinkingLevel(undefined), 'off', '未设置时思考强度应回落为关闭');
@@ -474,12 +544,13 @@ assert.deepEqual(
   { thinking: { type: 'disabled' } },
   '默认配置应发送关闭思考',
 );
-assert.ok(feed.notes[0].includes('体验 Key'), '1.0.10 更新说明首条应说明体验 Key 判定修复');
+assert.ok(feed.notes[0].includes('自动分题'), '1.11 更新说明首条应说明自动分题');
+assert.ok(feed.notes.some((note) => note.includes('模型中心')), '更新说明应说明模型中心数据收集');
 assert.ok(feed.notes.some((note) => note.includes('识图')), '更新说明应说明旧版本识图停用');
 assert.ok(feed.notes.some((note) => note.includes('缓存')), '更新说明应保留 AI 结果缓存说明');
 
 // ===== 1.0.10：体验 Key 按「文本框与内置 Key 完全一致」判定（含历史 Key）+ 识图服务版本门槛 =====
-assert.equal(APP_VERSION, '1.0.10', 'APP_VERSION 应为 1.0.10');
+assert.equal(APP_VERSION, '1.11', 'APP_VERSION 应为 1.11');
 assert.equal(isTestApiKey(TEST_AI_KEYS.main.apiKey), true, '内置 DeepSeek 体验 Key 应被识别为体验 Key');
 assert.equal(isTestApiKey('sk-user-own-key'), false, '用户自己的 Key 不是体验 Key');
 assert.equal(isTestApiKey(''), false, '空 Key 不是体验 Key');
@@ -503,7 +574,7 @@ assert.equal(ocrHeaders[GLMOCR_VERSION_HEADER], APP_VERSION, 'GLM-OCR 请求必�
 assert.equal(ocrHeaders.Authorization, 'Bearer tok', 'GLM-OCR 请求应携带 Bearer Token');
 assert.equal(ocrHeaders['X-Shiyi-Target'], 'http://example.test/glmocr/parse', '代理请求应透传目标地址');
 assert.equal(glmOcrRequestHeaders('tok')['X-Shiyi-Target'], undefined, '直连请求不应带代理目标头');
-assert.equal(glmOcrRequestHeaders('tok')[GLMOCR_VERSION_HEADER], '1.0.10', '版本头应为 1.0.10');
+assert.equal(glmOcrRequestHeaders('tok')[GLMOCR_VERSION_HEADER], '1.11', '版本头应为 1.11');
 
 const mockStore = new Map();
 const mockStorage = {
@@ -538,6 +609,416 @@ saveUpdateMemory({ dismissedUpdate: '1.0.7' });
 assert.equal(loadUpdateMemory().dismissedUpdate, '1.0.7', '忽略版本应持久化');
 assert.equal(loadUpdateMemory().notifiedUpdate, '1.0.7', 'patch 不应覆盖已通知版本');
 
+
+
+// ===== 1.11 数学建模框架：指标、赋权、TOPSIS、预测、蒙特卡洛、回测、N1、模型卡 =====
+const WILSON = wilsonInterval(7, 10);
+assert.ok(Math.abs(WILSON.rate - 0.7) < 1e-12, 'Wilson 比例应为 0.7');
+assert.ok(WILSON.low > 0.39 && WILSON.low < 0.41 && WILSON.high > 0.88 && WILSON.high < 0.90, 'Wilson 95% 区间应约 0.397–0.892');
+assert.equal(wilsonInterval(0, 0), null, 'n=0 时 Wilson 区间应为 null');
+assert.deepEqual(
+  [wilsonPercent(3, 5).rate, wilsonPercent(3, 5).low, wilsonPercent(3, 5).high],
+  [60, 23, 88],
+  '3/5 的 Wilson 展示应为 60%（23%–88%）',
+);
+assert.equal(betaPosterior(0, 0).mean, 0.5, 'Beta(1,1) 先验均值应为 0.5');
+assert.ok(Math.abs(betaPosterior(2, 1).mean - 0.6) < 1e-12, 'Beta(3,2) 后验均值应为 0.6');
+
+const BRIER_PAIRS = [{ p: 0.8, y: 1 }, { p: 0.3, y: 0 }];
+assert.ok(Math.abs(brierScore(BRIER_PAIRS) - 0.065) < 1e-12, 'Brier 分数应正确');
+assert.ok(logLoss([{ p: 0, y: 1 }]) > 4, '对数损失应把 p 截断到 [0.01, 0.99]');
+const BUCKETS = calibrationBuckets([{ p: 0.85, y: 1 }, { p: 0.15, y: 0 }, { p: 0.95, y: 1 }]);
+assert.equal(BUCKETS.length, 5, '校准应分为 5 个等宽桶');
+assert.equal(BUCKETS[4].n, 2, '0.85 与 0.95 应落入 80–100% 桶');
+assert.equal(BUCKETS[0].n, 1, '0.15 应落入 0–20% 桶');
+assert.ok(Math.abs(BUCKETS[4].gap - 0.1) < 1e-12, '80–100% 桶平均预测 0.9、实际 1.0，偏差应为 0.1');
+assert.equal(expectedCalibrationError([]), null, '空样本 ECE 应为 null');
+assert.ok(Math.abs(brierSkillScore(0.18, 0.2) - 0.1) < 1e-12, 'BSS = 1 − BS/BS_ref');
+assert.equal(quantile([1, 2, 3, 4], 0.5), 2.5, '分位数应线性插值');
+assert.equal(spearmanCorrelation([1, 2, 3, 4], [10, 20, 30, 40]), 1, '单调同序 Spearman 应为 1');
+assert.equal(spearmanCorrelation([1, 2, 3, 4], [40, 30, 20, 10]), -1, '单调反序 Spearman 应为 −1');
+
+const AHP_DEFAULT = buildDefaultAhpMatrix();
+const AHP = ahpWeights(AHP_DEFAULT);
+assert.equal(validateAhpMatrix(AHP_DEFAULT).ok, true, '默认判断矩阵应通过互反校验');
+assert.ok(Math.abs(AHP.byId.retention - 0.3) < 1e-3, '默认 AHP 保持率权重应约 0.30');
+assert.ok(Math.abs(AHP.byId.exposure - 0.22) < 1e-3, '默认 AHP 暴露度权重应约 0.22');
+assert.ok(AHP.CR < 0.01 && AHP.consistent, '默认矩阵 CR 应接近 0');
+assert.equal(CRITERIA_IDS.length, 6, '应为六项指标');
+const BAD_MATRIX = CRITERIA_IDS.map((_, i) => CRITERIA_IDS.map((__, j) => (i === j ? 1 : i < j ? 9 : 1 / 9)));
+const AHP_BAD = ahpWeights(BAD_MATRIX);
+assert.ok(AHP_BAD.CR > 0.1 && !AHP_BAD.consistent, '极端不一致矩阵 CR 应 ≥ 0.10');
+assert.throws(() => ahpWeights(CRITERIA_IDS.map(() => [1, 0, 0, 0, 0, 0])), '非正矩阵应报错');
+assert.equal(validateAhpMatrix(normalizeAhpMatrix(BAD_MATRIX)).ok, true, '归一化后的矩阵应互反');
+const ENTROPY_SMALL = entropyWeights([[0.1, 0.2], [0.3, 0.4]], { minAlternatives: 8 });
+assert.equal(ENTROPY_SMALL.enabled, false, '少于 8 个有证据知识点时熵权不应启用');
+const ENTROPY_MATRIX = Array.from({ length: 8 }, (_, i) => [i / 7, 0.5, (7 - i) / 7]);
+const ENTROPY = entropyWeights(ENTROPY_MATRIX, { criteriaIds: ['a', 'b', 'c'], minAlternatives: 8 });
+assert.equal(ENTROPY.enabled, true, '8 个知识点时熵权应启用');
+assert.ok(Math.abs(ENTROPY.weights.reduce((s, v) => s + v, 0) - 1) < 1e-9, '熵权之和应为 1');
+assert.equal(ENTROPY.weights[1], 0, '零方差列应被剔除且权重记 0');
+assert.ok(ENTROPY.excluded.some((item) => item.id === 'b'), '零方差列应记录在 excluded');
+assert.equal(entropyWeights(Array.from({ length: 8 }, () => [0, 0]), { criteriaIds: ['a', 'b'], minAlternatives: 8 }).enabled, false, '全零矩阵熵权不可用');
+const COMBINED = combineWeights(AHP.weights, ENTROPY, 0.5);
+assert.ok(Math.abs(COMBINED.weights.reduce((s, v) => s + v, 0) - 1) < 1e-9, '组合权重之和应为 1');
+assert.equal(combineWeights(AHP.weights, ENTROPY_SMALL, 0.5).usedEntropy, false, '熵权未启用时应退化为 AHP');
+
+const TOPSIS_SIMPLE = topsis([[1, 1], [0, 0]], [0.5, 0.5]);
+assert.ok(TOPSIS_SIMPLE[0].c > 0.99 && TOPSIS_SIMPLE[1].c < 0.01, 'TOPSIS 理想解应得 C≈1、最劣解 C≈0');
+const PRIORITY = priorityMatrix([
+  { indicators: { exposure: 1, difficulty: 2, retention: 0.8, stability: 0.9, severity: 0.2, urgency: 0.5 } },
+  { indicators: { exposure: 3, difficulty: 4, retention: 0.2, stability: 0.3, severity: 0.2, urgency: 0.5 } },
+]);
+assert.equal(PRIORITY[0][0], 0, '暴露度低者优先级应为 0');
+assert.equal(PRIORITY[1][0], 1, '暴露度高者优先级应为 1');
+assert.equal(PRIORITY[0][2], 0, '保持率高者优先级应反向为 0');
+assert.equal(PRIORITY[1][2], 1, '保持率低者优先级应反向为 1');
+assert.equal(PRIORITY[0][4], 0, '零方差列应记为 0');
+
+const INDICATOR_ROWS = buildKnowledgeIndicators(questions, { now: new Date() });
+assert.equal(INDICATOR_ROWS.length, 24, '示例数据应有 24 个知识点行');
+const FN_ROW = INDICATOR_ROWS.find((row) => row.key === 'math|math-function');
+assert.equal(FN_ROW.evidence.ok, true, '数学·函数与导数有 2 次复盘，应达到证据门槛');
+assert.ok(Math.abs(FN_ROW.indicators.retention - 0.5) < 1e-12, '保持率应为 (1+1)/(2+2)=0.5');
+assert.ok(Math.abs(FN_ROW.indicators.stability - 0.8333) < 1e-3, '稳定性应按最近 3 次加权');
+assert.ok(FN_ROW.interval && FN_ROW.interval.low <= FN_ROW.interval.high, '应有 Wilson 区间');
+const SEQ_ROW = INDICATOR_ROWS.find((row) => row.key === 'math|math-sequence');
+assert.equal(SEQ_ROW.evidence.ok, false, '1 题 0 复盘应判为证据不足');
+assert.equal(SEQ_ROW.indicators.urgency, 1, '从未复盘紧迫度应记 1');
+
+const DEMO_SNAPSHOT = buildDiagnosisSnapshot({ questions, subject: 'all', modeling: DEFAULT_MODELING, now: new Date() });
+assert.equal(DEMO_SNAPSHOT.nCandidates, 2, '示例数据应有 2 个有证据知识点');
+assert.equal(DEMO_SNAPSHOT.insufficient.length, 22, '其余 22 个应列为证据不足');
+assert.equal(DEMO_SNAPSHOT.entropy.enabled, false, '2 个知识点时熵权应关闭');
+assert.equal(DEMO_SNAPSHOT.candidates[0].rank, 1, '排名应从 1 开始');
+assert.ok(DEMO_SNAPSHOT.candidates[0].c >= DEMO_SNAPSHOT.candidates[1].c, '应按 C 降序');
+assert.equal(DEMO_SNAPSHOT.comparison.topN, 2, '新旧对照 topN 应为 min(5,2)');
+assert.ok(DEMO_SNAPSHOT.comparison.spearman >= -1 && DEMO_SNAPSHOT.comparison.spearman <= 1, 'Spearman 应在 [−1,1]');
+
+const SYN_ROWS = [];
+const SYN_NOW = new Date(2026, 11, 23, 12, 0, 0);
+const SYN_MISTAKES = ['粗心', '计算失误', '审题错误', '概念不清', '方法不会', '知识盲区'];
+['math-set', 'math-function', 'math-trig', 'math-sequence', 'math-solid', 'math-analytic', 'math-probability', 'math-vector', 'math-inequality'].forEach((knowledge, i) => {
+  for (let j = 0; j < 3; j += 1) {
+    const outcome = ['good', 'fuzzy', 'bad'][(i + j) % 3];
+    const at = new Date(SYN_NOW.getTime() - (i * 2 + j + 1) * 86400000).toISOString();
+    SYN_ROWS.push({
+      id: `syn_${i}_${j}`,
+      subject: 'math',
+      knowledge,
+      difficulty: 2 + ((i + j) % 4),
+      stars: 1 + ((i + j) % 5),
+      mistakeType: SYN_MISTAKES[i % 6],
+      createdAt: new Date(SYN_NOW.getTime() - (i * 10 + j * 25) * 86400000).toISOString(),
+      lastReviewedAt: at,
+      mastery: outcome === 'good' ? 'mastered' : 'shaky',
+      reviewCount: 1,
+      reviewRecords: [{ id: `sr_${i}_${j}`, at, result: outcome }],
+    });
+  }
+});
+const SYN_SNAPSHOT = buildDiagnosisSnapshot({ questions: SYN_ROWS, subject: 'math', modeling: DEFAULT_MODELING, now: SYN_NOW });
+assert.equal(SYN_SNAPSHOT.nCandidates, 9, '构造数据应有 9 个有证据知识点');
+assert.equal(SYN_SNAPSHOT.entropy.enabled, true, '9 个有证据知识点应启用熵权');
+assert.equal(SYN_SNAPSHOT.alphaSnapshots.length, 5, 'α 网格应为 0.3–0.7 共 5 个点');
+assert.ok(Math.abs(SYN_SNAPSHOT.combined.weights.reduce((s, v) => s + v, 0) - 1) < 1e-9, '组合权重应为 1');
+assert.ok(SYN_SNAPSHOT.candidates.every((row) => row.c >= 0 && row.c <= 1), 'C 应在 [0,1]');
+assert.ok(SYN_SNAPSHOT.candidates.every((row) => row.stability.minRank >= 1 && row.stability.maxRank <= 9), 'α 敏感性名次应有效');
+const SYN_ALPHA_LOW = buildDiagnosisSnapshot({ questions: SYN_ROWS, subject: 'math', now: SYN_NOW, modeling: { ...DEFAULT_MODELING, alpha: 0.3 } });
+const SYN_ALPHA_HIGH = buildDiagnosisSnapshot({ questions: SYN_ROWS, subject: 'math', now: SYN_NOW, modeling: { ...DEFAULT_MODELING, alpha: 0.7 } });
+assert.equal(SYN_ALPHA_LOW.combined.alpha, 0.3, 'α=0.3 应生效');
+assert.equal(SYN_ALPHA_HIGH.combined.alpha, 0.7, 'α=0.7 应生效');
+
+const PRED_BETA = predictReviewProbability(questions[0], questions, new Date());
+assert.equal(PRED_BETA.basis, 'beta', '样本少于 30 条时应使用 Beta 平滑');
+assert.ok(PRED_BETA.p >= 0.02 && PRED_BETA.p <= 0.98, '预测概率应截断到 [0.02, 0.98]');
+assert.equal(sigmoid(0), 0.5, 'sigmoid(0) 应为 0.5');
+const PRED_NOW = new Date(2026, 11, 20, 12, 0, 0);
+const BASE_Q = {
+  id: 'q_leak',
+  subject: 'math',
+  knowledge: 'math-function',
+  difficulty: 4,
+  stars: 4,
+  mistakeType: '方法不会',
+  reviewRecords: [
+    { id: 'r1', at: new Date(2026, 11, 10, 12, 0, 0).toISOString(), result: 'good' },
+    { id: 'r2', at: new Date(2026, 11, 18, 12, 0, 0).toISOString(), result: 'bad' },
+  ],
+};
+const TRUNC_Q = { ...BASE_Q, reviewRecords: BASE_Q.reviewRecords.slice(0, 1) };
+const FUTURE_Q = { ...BASE_Q, reviewRecords: [...BASE_Q.reviewRecords, { id: 'r_future', at: new Date(2026, 11, 25, 12, 0, 0).toISOString(), result: 'good' }] };
+const P_ACTUAL = predictReviewProbability(BASE_Q, [BASE_Q], PRED_NOW).p;
+const P_TRUNC = predictReviewProbability(TRUNC_Q, [TRUNC_Q], PRED_NOW).p;
+const P_FUTURE = predictReviewProbability(FUTURE_Q, [FUTURE_Q], PRED_NOW).p;
+assert.equal(P_ACTUAL, P_FUTURE, '预测不能使用预测时点之后的结果（无泄漏）');
+assert.notEqual(P_ACTUAL, P_TRUNC, '预测应使用预测时点前的历史');
+const LOGIT_TRAIN = [];
+for (let i = 0; i < 40; i += 1) {
+  LOGIT_TRAIN.push({ x: [0.5, 0.5, 0.5, i % 2 ? 1 : -1, 0.5, 0.2], y: i % 2 ? 1 : 0 });
+}
+const LOGIT = fitLogistic(LOGIT_TRAIN);
+assert.ok(LOGIT && LOGIT.coefficients.length === 6, '逻辑回归应输出 6 个特征系数');
+const PRED_LOGIT_Q = {
+  id: 'q_logit', subject: 'math', knowledge: 'math-function', difficulty: 3, stars: 3, mistakeType: '粗心',
+  reviewRecords: Array.from({ length: 40 }, (_, i) => ({
+    id: `lr_${i}`,
+    at: new Date(2026, 0, 1 + i, 12, 0, 0).toISOString(),
+    result: i % 2 ? 'good' : 'fuzzy',
+  })),
+};
+const PRED_LOGIT = predictReviewProbability(PRED_LOGIT_Q, [PRED_LOGIT_Q], new Date(2026, 3, 1, 12, 0, 0));
+assert.equal(PRED_LOGIT.basis, 'logistic', '累计 ≥30 条复盘后应改用逻辑回归');
+assert.ok(PRED_LOGIT.p > 0 && PRED_LOGIT.p < 1, '逻辑回归预测应在 (0,1)');
+assert.ok(collectTrainingRows([PRED_LOGIT_Q], new Date(2026, 3, 1).getTime()).length === 40, '训练行应重建 40 条历史复盘');
+
+const RNG_A = mulberry32(42);
+const RNG_B = mulberry32(42);
+assert.equal(RNG_A(), RNG_B(), '相同 seed 的 RNG 应可复现');
+assert.notEqual(mulberry32(43)(), mulberry32(42)(), '不同 seed 应产生不同随机数');
+const BETA_RNG = mulberry32(7);
+let betaSum = 0;
+for (let i = 0; i < 4000; i += 1) betaSum += sampleBeta(BETA_RNG, 2, 5);
+assert.ok(Math.abs(betaSum / 4000 - 2 / 7) < 0.02, 'Beta(2,5) 采样均值应约 2/7');
+assert.ok(Math.abs(thetaPosterior(4, 0, { subjectPriorRate: 0.5 }).mean - 0.7) < 1e-12, 'θ 后验均值应为 (1+4+2)/(2+4+4)=0.7');
+assert.equal(thetaPosterior(0, 0, { subjectPriorRate: 0.5 }).mean, 0.5, '无数据时应缩到学科均值');
+
+const SIM_POINTS = buildSimulatorPoints(SYN_SNAPSHOT.candidates);
+assert.equal(SIM_POINTS.length, 9, '模拟器应纳入 9 个有证据知识点');
+const SIM_OPTS = { totalQuestions: 20, fullScore: 150, targetScore: 90, sigma: 3, n: 2000, seed: 20260101 };
+const SIM_A = simulateExam(SIM_POINTS, SIM_OPTS);
+const SIM_B = simulateExam(SIM_POINTS, SIM_OPTS);
+assert.equal(SIM_A.mean, SIM_B.mean, '相同 seed 的模拟结果应完全可复现');
+assert.equal(SIM_A.p10, SIM_B.p10, '相同 seed 的分位数应一致');
+assert.ok(SIM_A.p10 <= SIM_A.p50 && SIM_A.p50 <= SIM_A.p90, '分位数应单调');
+assert.ok(SIM_A.mean >= 0 && SIM_A.mean <= 150, '分数应在 [0,150]');
+assert.equal(SIM_A.histogram.reduce((s, bin) => s + bin.count, 0), 2000, '直方图计数之和应等于 N');
+assert.ok(SIM_A.probTarget >= 0 && SIM_A.probTarget <= 1, '达标概率应在 [0,1]');
+assert.equal(SIM_A.scores, undefined, '默认不返回全部 scores 数组');
+const MV = marginalValues(SIM_POINTS, { ...SIM_OPTS, improveDelta: 0.15, marginalN: 600 });
+assert.equal(MV.values.length, 9, '每个知识点应有边际价值');
+assert.ok(MV.values.every((v, i, arr) => i === 0 || arr[i - 1].perHour >= v.perHour), '边际价值应按每小时期望提分降序');
+assert.ok(MV.values.every((v) => v.deltaMean > 0 && v.perHour > 0), 'θ 提升应带来正期望提分');
+const PLAN7 = buildSevenDayPlan(MV.values, { days: 7, budgetMinutesPerDay: 60, minutesPerPoint: 30 });
+assert.equal(PLAN7.days.length, 7, '7 天计划应有 7 天');
+assert.equal(PLAN7.slotsPerDay, 2, '每日 60 分钟、每点 30 分钟应有 2 个时段');
+assert.ok(PLAN7.scheduled <= 9, '每个知识点最多排一次');
+assert.ok(PLAN7.days[0].items[0].perHour >= PLAN7.days[0].items[1].perHour, '第一天应先排每小时收益最高者');
+
+const NO_PRED_REPORT = buildCalibrationReport(questions, { now: new Date() });
+assert.equal(NO_PRED_REPORT.ready, false, '无预测记录时校准报告未就绪');
+const CAL_Q = [
+  {
+    id: 'qc1', subject: 'math', knowledge: 'math-function', knowledgeName: '函数与导数',
+    reviewRecords: [
+      { id: 'c1', at: '2026-12-01T10:00:00.000Z', result: 'good', predictedP: 0.8, predictedModel: 'test', confidenceP: 0.9 },
+      { id: 'c2', at: '2026-12-03T10:00:00.000Z', result: 'bad', predictedP: 0.4, predictedModel: 'test', confidenceP: 0.3 },
+      { id: 'c3', at: '2026-12-05T10:00:00.000Z', result: 'good', predictedP: 0.7, predictedModel: 'test' },
+      { id: 'c4', at: '2026-12-08T10:00:00.000Z', result: 'fuzzy' },
+    ],
+  },
+];
+const CAL_LOG = collectReviewLog(CAL_Q);
+assert.equal(CAL_LOG.length, 4, '复盘日志应含 4 条');
+assert.equal(CAL_LOG[0].prevResult, null, '首条复盘无上次结果');
+assert.equal(CAL_LOG[2].prevResult, 'bad', '上次结果应为前一条 outcome');
+const CAL_REPORT = buildCalibrationReport(CAL_Q, { now: new Date('2026-12-20T00:00:00.000Z') });
+assert.equal(CAL_REPORT.ready, true, '有预测记录时校准报告应就绪');
+assert.equal(CAL_REPORT.n, 3, '只统计带 predictedP 的 3 条复盘');
+assert.ok(Math.abs(CAL_REPORT.overall.model.brier - ((0.8 - 1) ** 2 + (0.4 - 0) ** 2 + (0.7 - 1) ** 2) / 3) < 1e-12, '模型 Brier 应可手算复核');
+assert.equal(CAL_REPORT.rows[0].baselineGlobal, 0.5, '第一条预测的全局基线应为 (0+1)/(0+2)=0.5');
+assert.equal(CAL_REPORT.rows[1].baselineGlobal, (1 + 1) / (1 + 2), '第二条预测的全局基线只用之前结果');
+assert.ok(CAL_REPORT.overall.baselines.lastResult.brier >= 0 && CAL_REPORT.overall.baselines.lastResult.brier <= 1, '上次结果基线 Brier 应在 [0,1]');
+assert.ok(CAL_REPORT.bss != null, '应计算 Brier 技巧分');
+assert.equal(CAL_REPORT.overall.model.buckets.length, 5, '应有 5 个校准桶');
+assert.ok(['outperforms', 'partial', 'underperforms'].includes(CAL_REPORT.verdict.status), '结论状态应有效');
+assert.equal(CAL_REPORT.human.n, 2, '自评概率应单独统计');
+const CAL_CUT = buildCalibrationReport(CAL_Q, { now: new Date('2026-12-04T00:00:00.000Z') });
+assert.equal(CAL_CUT.n, 2, '时间截断后只应统计截断前带预测的复盘');
+
+const GATE_EMPTY = evaluateSimulatorBacktest([]);
+assert.equal(GATE_EMPTY.status, 'insufficient', '无回测日志应为样本不足');
+assert.equal(GATE_EMPTY.passed, false, '样本不足不能通过门槛');
+const GOOD_LOGS = [
+  { id: 's1', date: '2026-09-01', examName: '月考一', actualScore: 100, p10: 90, p50: 100, p90: 110, targetScore: 105, probTarget: 0.4 },
+  { id: 's2', date: '2026-10-01', examName: '月考二', actualScore: 110, p10: 100, p50: 109, p90: 118, targetScore: 105, probTarget: 0.9 },
+  { id: 's3', date: '2026-11-01', examName: '月考三', actualScore: 120, p10: 110, p50: 121, p90: 130, targetScore: 105, probTarget: 0.95 },
+];
+const GATE_OK = evaluateSimulatorBacktest(GOOD_LOGS);
+assert.equal(GATE_OK.status, 'calibrated', '跑赢两个基线且覆盖达标应通过门槛');
+assert.equal(GATE_OK.enabled, true, '通过门槛后 enabled 应为 true');
+assert.equal(GATE_OK.metrics.maeModel, 1, '模型 MAE 应为 1');
+assert.equal(GATE_OK.coverage, 1, '80% 区间覆盖率应为 1');
+assert.ok(GATE_OK.metrics.maeModel < GATE_OK.metrics.maeLast && GATE_OK.metrics.maeModel < GATE_OK.metrics.maeMean, '模型 MAE 应低于两个基线');
+const BAD_LOGS = GOOD_LOGS.map((log, i) => ({
+  ...log,
+  p50: log.actualScore + (i === 1 ? 40 : i === 2 ? -40 : 0),
+  p10: log.actualScore - 5,
+  p90: log.actualScore + 5,
+}));
+const GATE_BAD = evaluateSimulatorBacktest(BAD_LOGS);
+assert.equal(GATE_BAD.status, 'uncalibrated', '未跑赢基线应判为未校准情景');
+assert.equal(GATE_BAD.passed, false, '未跑赢基线不能通过门槛');
+
+assert.equal(pairAllocation(N1_SEED, 3).z1 + pairAllocation(N1_SEED, 3).z2, 1, '每对分配应为 (1,0) 或 (0,1)');
+assert.deepEqual(pairAllocation(N1_SEED, 5), pairAllocation(N1_SEED, 5), '固定种子与序号的分配应可复现');
+const ALLOC_TABLE = randomizationTable(N1_SEED, 200);
+const Z1_COUNT = ALLOC_TABLE.filter((row) => row.z1 === 1).length;
+assert.ok(Z1_COUNT > 70 && Z1_COUNT < 130, '200 对分配应大致平衡');
+assert.equal(randomizationTable(N1_SEED, 3).length, 3, '预注册分配表行数应正确');
+assert.equal(validatePairInput({ knowledge1: '导数', knowledge2: '导数', difficulty1: 3, difficulty2: 3 }).ok, false, '同一对同子知识点应被拒绝');
+assert.equal(validatePairInput({ knowledge1: '导数', knowledge2: '数列', difficulty1: 3, difficulty2: 5 }).ok, false, '难度差 >1 应被拒绝');
+assert.equal(validatePairInput({ knowledge1: '导数', knowledge2: '数列', difficulty1: 3, difficulty2: 4 }).ok, true, '不同子知识点且难度差 ≤1 应通过');
+assert.equal(exactMcNemarP(0, 0), 1, '无不一致对时 p 应为 1');
+assert.equal(exactMcNemarP(2, 0), 0.5, 'b=2,c=0 时精确 p 应为 0.5');
+assert.equal(exactMcNemarP(5, 0), 0.0625, 'b=5,c=0 时精确 p 应为 2/32');
+const N1_PAIRS = [
+  { id: 'a', z1: 1, y1: 1, y2: 0 },
+  { id: 'b', z1: 0, y1: 0, y2: 1 },
+  { id: 'c', z1: 1, y1: 0, y2: 1 },
+  { id: 'd', z1: 1, y1: 1, y2: 1 },
+  { id: 'e', z1: 0, y1: 1, y2: null },
+];
+const N1_RESULT = analyzePairedExperiment(N1_PAIRS, { B: 300 });
+assert.equal(N1_RESULT.P, 4, '完整配对 P 应为 4');
+assert.equal(N1_RESULT.missing, 1, '缺失配对应为 1');
+assert.deepEqual([N1_RESULT.b, N1_RESULT.c, N1_RESULT.both1, N1_RESULT.both0], [2, 1, 1, 0], '四格表计数应正确');
+assert.ok(Math.abs(N1_RESULT.rd - 0.25) < 1e-12, 'RD 应为 (2−1)/4=0.25');
+assert.equal(N1_RESULT.pExact, 1, 'b=2,c=1 的精确 p 应为 1');
+assert.ok(N1_RESULT.ci.low <= N1_RESULT.rd && N1_RESULT.rd <= N1_RESULT.ci.high, 'bootstrap CI 应覆盖点估计');
+assert.deepEqual(analyzePairedExperiment(N1_PAIRS, { B: 300 }).ci, N1_RESULT.ci, 'bootstrap 应可复现');
+assert.ok(Math.abs(N1_RESULT.oddsRatio - 2) < 1e-12 && N1_RESULT.smoothedOr === false, 'OR = b/c = 2');
+assert.equal(analyzePairedExperiment([{ id: 'z', z1: 1, y1: 1, y2: 0 }], { B: 100 }).oddsRatio, 2, 'c=0 时 OR 应按 (b+1)/(c+1) 平滑');
+const MDE40 = minimumDetectableEffect({ pA: 0.7, pB: 0.5, pairs: 40 });
+assert.ok(Math.abs(MDE40.mdePct - 30.1) < 0.3, 'P=40 的 MDE 应约 30 个百分点');
+assert.ok(minimumDetectableEffect({ pairs: 80 }).mdePct < MDE40.mdePct, 'MDE 应随配对增加而下降');
+assert.equal(cohensKappa([1, 1, 0, 0], [1, 1, 0, 0]), 1, '完全一致时 κ 应为 1');
+assert.equal(cohensKappa([1, 1, 0, 0], [0, 0, 1, 1]), -1, '完全相反时 κ 应为 −1');
+assert.equal(normalizeN1(null).seed, N1_SEED, '缺失 N1 数据应回退默认种子');
+assert.deepEqual(normalizeN1({ pairs: [{ z1: 1, y1: 1, y2: 0 }] }).pairs[0].q1.difficulty, 3, 'N1 配对字段应有默认值');
+
+const MODEL_CARD = buildModelCard({ questions, settings: db.settings, simulatorLogs: [], n1: null, now: new Date('2026-12-23T00:00:00.000Z') });
+assert.equal(MODEL_CARD.modelVersion, 'shiyi-modeling-v1.11', '模型卡版本应正确');
+assert.equal(MODEL_CARD.configHash.length, 8, '配置哈希应为 8 位十六进制');
+assert.equal(MODEL_CARD.simulator.label, '样本不足', '无回测日志时模拟器应为样本不足');
+assert.ok(modelCardToMarkdown(MODEL_CARD).includes('已知局限'), '模型卡 Markdown 应包含已知局限');
+const MODEL_CARD_ALPHA = buildModelCard({ questions, settings: { ...db.settings, modeling: { ...db.settings.modeling, alpha: 0.3 } }, now: new Date('2026-12-23T00:00:00.000Z') });
+assert.notEqual(MODEL_CARD.configHash, MODEL_CARD_ALPHA.configHash, 'α 不同时配置哈希应不同');
+
+assert.equal(db.schemaVersion, 2, '初始数据 schemaVersion 应为 2');
+assert.equal(db.n1.seed, N1_SEED, '初始数据应包含 N1 实验种子');
+assert.ok(Array.isArray(db.simulatorLogs), '初始数据应包含 simulatorLogs 数组');
+assert.equal(db.settings.modeling.alpha, 0.5, '默认 α 应为 0.5');
+const MIGRATED = validateImport(JSON.stringify({ schemaVersion: 1, questions: [], settings: { modeling: { alpha: 0.7, simulator: { n: 5000 } } } }));
+assert.equal(MIGRATED.schemaVersion, 2, '导入 schema v1 备份应迁移到 v2');
+assert.equal(MIGRATED.settings.modeling.alpha, 0.7, '导入应保留用户 α');
+assert.equal(MIGRATED.settings.modeling.simulator.n, 5000, '导入应保留模拟器设置');
+assert.equal(MIGRATED.settings.modeling.simulator.fullScore, 150, '导入应补齐缺失默认设置');
+assert.equal(MIGRATED.n1.seed, N1_SEED, '旧备份导入应补齐 n1 默认结构');
+assert.equal(normalizeModelingSettings({ alpha: 'bad' }).alpha, 0.5, '非法 α 应回退 0.5');
+assert.equal(normalizeModelingSettings({ alpha: 2 }).alpha, 1, 'α 应被限制在 [0,1]');
+
+
+// ===== 1.11 自动分题：题号边界、版面 bbox、分条/不误拆 =====
+assert.deepEqual(matchQuestionMarker('1. 已知函数 f(x)=x^2'), { number: 1, rest: '已知函数 f(x)=x^2', style: 'dot' });
+assert.equal(matchQuestionMarker('12、设数列 {a_n} 满足').number, 12, '应支持顿号题号且不限制从 1 开始');
+assert.equal(matchQuestionMarker('第 7 题 在△ABC中').number, 7, '应支持「第 n 题」格式');
+assert.equal(matchQuestionMarker('（1）求 f(x) 的单调区间'), null, '括号小问不能被当成新题');
+assert.equal(matchQuestionMarker('(2) 求前 n 项和'), null, '半角括号小问不能被当成新题');
+assert.equal(matchQuestionMarker('1.5 倍是原长的多少'), null, '小数不能被当成题号');
+assert.equal(matchQuestionMarker('8:30 开始考试'), null, '时间不能被当成题号');
+assert.equal(matchQuestionMarker('A. -1  B. 0  C. 1'), null, '选项行不是题号');
+assert.equal(matchQuestionMarker('### 3. **已知** 条件').rest, '已知 条件', '应清理 Markdown 标记');
+assert.equal(pickQuestionChain([{ number: 1 }, { number: 2 }, { number: 2 }, { number: 4 }]).length, 3, '题号链应严格递增');
+assert.equal(pickQuestionChain([{ number: 3 }]).length, 0, '只有 1 个题号不算多题');
+
+const SPLIT_TEXT = [
+  '# 2026 届高三数学周测',
+  '## 一、选择题',
+  '1. 已知函数 f(x)=x^2-2x，求 f(x) 的最小值。',
+  'A. -1  B. 0  C. 1  D. 2',
+  '2. 设数列 {a_n} 满足 a_1=1，a_{n+1}=2a_n+1，求 a_5。',
+  '3. 在 △ABC 中，角 A、B、C 的对边分别为 a、b、c，若 a=3，b=4，C=60°，求 c。',
+].join('\n');
+const SPLIT = splitMultiQuestion({ text: SPLIT_TEXT, subjects: [{ id: 'math' }] });
+assert.equal(SPLIT.multi, true, '3 道题应判定为多题');
+assert.equal(SPLIT.blocks.length, 3, '应拆成 3 个题目块');
+assert.deepEqual(SPLIT.blocks.map((block) => block.number), [1, 2, 3], '题号应依次为 1/2/3');
+assert.equal(SPLIT.preamble.includes('周测'), true, '卷头/大题标题应归入 preamble');
+assert.ok(SPLIT.blocks[0].stem.startsWith('已知函数'), '题干不应保留题号前缀');
+assert.ok(SPLIT.blocks[1].stem.includes('a_{n+1}=2a_n+1'), '题干应保留后续行');
+assert.ok(SPLIT.blocks[0].stem.includes('A. -1'), '选项行应留在同一题内');
+assert.ok(SPLIT.blocks.every((block) => block.subject === 'math' || block.subject === ''), '应限定在当前所选学科内匹配，不能自动跳到其他学科');
+assert.ok(SPLIT.blocks.some((block) => block.subject === 'math' && block.knowledge), '匹配到数学学科时应同时给出知识点');
+assert.equal(splitBlockPreview({ stem: '一'.repeat(120) }, 20).length, 21, '预览应按上限截断并加省略号');
+
+const SPLIT_SUB_TEXT = [
+  '1. 已知函数 f(x)=x^3-3x。',
+  '(1) 求 f(x) 的单调区间；',
+  '(2) 若 f(x) 在 [0,1] 上的最大值为 2，求 a。',
+  '2. 设数列 {a_n} 的前 n 项和为 S_n。',
+  '（1）求通项公式；',
+  '（2）求前 n 项和。',
+].join('\n');
+const SPLIT_SUB = splitMultiQuestion({ text: SPLIT_SUB_TEXT });
+assert.equal(SPLIT_SUB.blocks.length, 2, '(1)(2) 小问应留在同一道题里');
+assert.ok(SPLIT_SUB.blocks[0].stem.includes('(2) 若'), '小问内容不能丢失');
+
+const SPLIT_START12 = splitMultiQuestion({ text: ['12. 题目十二', '13. 题目十三', '14. 题目十四'].join('\n') });
+assert.deepEqual(SPLIT_START12.blocks.map((block) => block.number), [12, 13, 14], '照片从第 12 题开始也应识别');
+assert.equal(splitMultiQuestion({ text: '1. 只有一道题。' }).multi, false, '只有一道题不触发分题');
+assert.equal(splitMultiQuestion({ text: '' }).multi, false, '空文本不触发分题');
+
+const SPLIT_LAYOUT = [[
+  { index: 0, content: '2026 月考', bbox_2d: [10, 10, 900, 60] },
+  { index: 1, content: '1. 第一题题干', bbox_2d: [20, 100, 900, 200] },
+  { index: 2, content: 'A. 1 B. 2', bbox_2d: [20, 210, 900, 240] },
+  { index: 3, content: '2. 设数列 {a_n} 满足 a_1=1，求 a_5。', bbox_2d: [20, 300, 900, 420] },
+  { index: 4, content: '答案：B', bbox_2d: [20, 430, 900, 480] },
+  { index: 5, content: '解析：由题意得 B。', bbox_2d: [20, 490, 900, 540] },
+]];
+const SPLIT_LAYOUT_RESULT = splitMultiQuestion({ text: '', layout: SPLIT_LAYOUT, subjects: [{ id: 'math' }] });
+assert.equal(SPLIT_LAYOUT_RESULT.source, 'layout', '有版面块时应标记 source=layout');
+assert.deepEqual(SPLIT_LAYOUT_RESULT.blocks[0].bbox, [20, 100, 900, 240], '同一题的版面块 bbox 应取并集（含选项行）');
+assert.deepEqual(SPLIT_LAYOUT_RESULT.blocks[1].bbox, [20, 300, 900, 540], '第二题应包含答案/解析版面块');
+assert.equal(SPLIT_LAYOUT_RESULT.blocks[1].answer, 'B', '答案标题应解析到 answer');
+assert.ok(SPLIT_LAYOUT_RESULT.blocks[1].analysis.includes('由题意得'), '解析标题应解析到 analysis');
+assert.equal(SPLIT_LAYOUT_RESULT.blocks[1].knowledge, 'math-sequence', '第二题应自动匹配到数列知识点');
+assert.equal(normalizeLayoutBlocks([[{ index: 1, content: 'x', bbox_2d: [0, 0, 500, 500] }, { index: 0, content: 'y', bbox_2d: [0, 0, 100, 100] }]])[0].content, 'y', '版面块应按 index 排序');
+assert.equal(normalizeLayoutBlocks([{ content: 'flat', bbox_2d: [0, 0, 100, 100] }]).length, 1, '支持扁平版面块数组');
+const PIXEL_LAYOUT = [[{ index: 0, content: '1. 题目一', bbox_2d: [400, 800, 3200, 1600] }, { index: 1, content: '2. 题目二', bbox_2d: [400, 2000, 3200, 3600] }]];
+const PIXEL_SPLIT = splitMultiQuestion({ text: '', layout: PIXEL_LAYOUT, imageSize: { width: 4000, height: 4000 } });
+assert.deepEqual(PIXEL_SPLIT.blocks[0].bbox, [100, 200, 800, 400], '像素坐标应换算成 0–1000 归一化坐标');
+
+// ===== 1.11 建模数据导出：CSV / JSON =====
+assert.equal(exportStamp(new Date(2026, 11, 25)), '20261225', '导出日期戳应为 YYYYMMDD');
+const EXPORT_CSV = buildCalibrationCsv(CAL_Q);
+const EXPORT_CSV_LINES = EXPORT_CSV.replace(/^\ufeff/, '').trim().split('\r\n');
+assert.equal(EXPORT_CSV.charCodeAt(0), 0xfeff, 'CSV 应以 BOM 开头便于 Excel 打开中文');
+assert.equal(EXPORT_CSV_LINES.length, 5, 'CSV 应为表头 + 4 条复盘记录');
+assert.ok(EXPORT_CSV_LINES[0].startsWith('review_id,question_id,at,subject,knowledge,knowledge_name,result,y,prev_result,predicted_p'), 'CSV 表头应包含预测与基线列');
+const EXPORT_CSV_ROW = EXPORT_CSV_LINES.find((line) => line.includes(',good,') && line.includes('0.8'));
+assert.ok(EXPORT_CSV_ROW, '带预测的记录应写入 CSV');
+assert.equal(EXPORT_CSV_ROW.split(',')[9], '0.8', 'predicted_p 列应为 0.8');
+assert.equal(EXPORT_CSV_ROW.split(',')[12], '0.9', 'confidence_p 列应为 0.9');
+assert.ok(EXPORT_CSV_ROW.split(',')[13].startsWith('0.04'), 'brier_model 列应为 (0.8−1)^2=0.04');
+assert.equal(EXPORT_CSV_LINES[4].split(',')[9], '', '没有预测的旧记录 predicted_p 应为空');
+const EXPORT_JSON = buildModelingExport({
+  questions: CAL_Q,
+  settings: db.settings,
+  n1: { seed: N1_SEED, pairs: N1_PAIRS },
+  simulatorLogs: GOOD_LOGS,
+  appVersion: APP_VERSION,
+  now: new Date('2026-12-25T00:00:00.000Z'),
+});
+assert.equal(EXPORT_JSON.appVersion, '1.11', '导出 JSON 应带应用版本');
+assert.equal(EXPORT_JSON.modelingVersion, 'shiyi-modeling-v1.11', '导出 JSON 应带模型版本');
+assert.equal(EXPORT_JSON.calibration.summary.n, 3, '导出 JSON 校准摘要应含 3 条带预测样本');
+assert.equal(EXPORT_JSON.calibration.reviewLog.length, 4, '导出 JSON 应包含完整复盘日志');
+assert.equal(EXPORT_JSON.n1.pairs.length, 5, '导出 JSON 应包含 N1 配对');
+assert.equal(EXPORT_JSON.n1.analysis.P, 4, '导出 JSON 应包含 N1 完整配对分析');
+assert.equal(EXPORT_JSON.simulatorBacktest.status, 'calibrated', '导出 JSON 应包含模拟器回测结论');
+assert.equal(EXPORT_JSON.config.alpha, 0.5, '导出 JSON 应包含当前 α 配置');
 
 console.log('✓ smoke tests passed');
 console.log(`  questions=${questions.length} weak=${weak[0].name} score=${weak[0].score}`);

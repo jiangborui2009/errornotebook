@@ -1,4 +1,5 @@
 import { GLMOCR_DEFAULT_TOKEN, GLMOCR_DEFAULT_URL } from '../lib/glmocr.js';
+import { DEFAULT_MODELING, N1_SEED } from '../lib/modeling/config.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -499,6 +500,8 @@ export const DEFAULT_SETTINGS = {
     autoOnOpen: false,
     lastSyncAt: '',
   },
+  // 1.11 数学建模框架：AHP/熵权/TOPSIS、模拟器与校准参数
+  modeling: { ...DEFAULT_MODELING, simulator: { ...DEFAULT_MODELING.simulator } },
   onboarding: true,
 };
 
@@ -506,13 +509,16 @@ export const DEMO_QUESTIONS = questions;
 
 export function createInitialDB() {
   return {
-    schemaVersion: 1,
+    // schemaVersion 2：新增 settings.modeling、n1（N1 单被试实验）、simulatorLogs（模拟器回测日志）
+    schemaVersion: 2,
     questions: [],
     settings: DEFAULT_SETTINGS,
     paperIds: [],
     exams: [],
     examPlan: [],
     essays: [],
+    n1: { seed: N1_SEED, pairs: [] },
+    simulatorLogs: [],
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };

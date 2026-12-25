@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="1.0.10"
+VERSION="1.11"
 APP_NAME="拾遗错题本"
 EXE_NAME="${APP_NAME}-${VERSION}"
 
@@ -54,13 +54,12 @@ cat > release/win/package.json <<EOF
 }
 EOF
 
-echo "[5/6] 用 Electron Packager 打包 Windows x64 应用"
+echo "[5/6] 用 Electron Packager 打包 Windows x64 应用（版本号读取 package.json，两段版本号不要走 CLI --app-version，会被当数字解析）"
 "$NODE_BIN" node_modules/@electron/packager/bin/electron-packager.js release/win "$APP_NAME" \
   --platform=win32 --arch=x64 --electron-version=33.4.11 \
   --out=release/windows --overwrite \
   --icon=build/icon.ico \
   --executable-name="$EXE_NAME" \
-  --app-version="$VERSION" --build-version="$VERSION" \
   --win32metadata.CompanyName="拾遗" \
   --win32metadata.ProductName="$APP_NAME" \
   --win32metadata.FileDescription="拾遗 · 高三全科错题本" \

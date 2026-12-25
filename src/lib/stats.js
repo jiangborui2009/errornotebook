@@ -1,6 +1,7 @@
 import { KNOWLEDGE, SUBJECTS } from '../data/taxonomy.js';
 import { DEFAULT_FULL_MARKS, examType } from '../data/exams.js';
 import { DAY, clamp, formatDate, startOfDay, weekLabel } from './format.js';
+import { wilsonPercent } from './modeling/metrics.js';
 
 const MASTERY_FACTOR = { new: 1, shaky: 0.82, mastered: 0.32 };
 const ERROR_WEIGHT = {
@@ -98,6 +99,7 @@ export function knowledgeStats(questions) {
       const reviews = list.flatMap((q) => q.reviewRecords || []);
       const good = reviews.filter((r) => r.result === 'good').length;
       const score = masteryScore(list, good);
+      const evidenceOk = list.length >= 3 || reviews.length >= 2;
       rows.push({
         subject,
         id: item.id,
@@ -109,6 +111,16 @@ export function knowledgeStats(questions) {
         reviewed: list.filter((q) => q.reviewCount > 0).length,
         errorTypes: [...new Set(list.map((q) => q.mistakeType))],
         questions: list,
+        // 1.11：样本量与不确定性（证据不足不给强结论）
+        reviews: reviews.length,
+        good,
+        accuracy: reviews.length ? good / reviews.length : null,
+        accuracyInterval: wilsonPercent(good, reviews.length),
+        evidence: {
+          ok: evidenceOk,
+          label: evidenceOk ? '达到门槛' : '证据不足',
+          note: evidenceOk ? `${list.length} 题 · ${reviews.length} 次复盘` : `仅 ${list.length} 题 / ${reviews.length} 次复盘`,
+        },
       });
     });
   });
@@ -133,6 +145,7 @@ export function subjectStats(questions, subjects = SUBJECTS) {
         : 0,
       reviews: reviews.length,
       good,
+      accuracyInterval: wilsonPercent(good, reviews.length),
     };
   });
 }
@@ -155,7 +168,10 @@ export function overallStats(questions) {
     due: dueQuestions(questions).length,
     newThisWeek: questions.filter((q) => new Date(q.createdAt).getTime() >= weekAgo).length,
     reviews: reviews.length,
+    good,
     accuracy: reviews.length ? Math.round((good / reviews.length) * 100) : null,
+    // 1.11：正确率必须同时给样本数与 Wilson 95% 区间，n=1 的 100% 不再单独放大
+    accuracyInterval: wilsonPercent(good, reviews.length),
     mastered: questions.filter((q) => q.mastery === 'mastered').length,
     favorites: questions.filter((q) => q.favorite).length,
     highPriority: questions.filter((q) => q.stars >= 4).length,

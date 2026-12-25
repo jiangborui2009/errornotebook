@@ -107,7 +107,7 @@ export default function Dashboard({ questions, settings, subjects: activeSubject
           label="复盘正确率"
           value={stats.accuracy == null ? '—' : stats.accuracy}
           unit={stats.accuracy == null ? '' : '%'}
-          note={stats.reviews ? `累计复盘 ${stats.reviews} 次` : '还没有复盘记录'}
+          note={stats.reviews ? `n=${stats.reviews} · 95% 区间 ${stats.accuracyInterval?.low ?? '—'}%–${stats.accuracyInterval?.high ?? '—'}%` : '还没有复盘记录'}
           icon="target"
           onClick={() => onNavigate('analysis')}
         />
@@ -171,14 +171,16 @@ export default function Dashboard({ questions, settings, subjects: activeSubject
                     </span>
                     <strong>{item.name}</strong>
                     <span className={`weak-item__score tone-${masteryTone(item.score)}`}>{item.score}</span>
+                    {item.evidence && !item.evidence.ok && <span className="evidence-chip">证据不足</span>}
                   </div>
                   <div className="weak-item__bar">
                     <ProgressBar value={item.score} tone={index === 0 ? 'accent' : 'ink'} height={5} />
                   </div>
                   <div className="weak-item__meta">
                     <span>{item.count} 道错题</span>
-                    <span>{item.errorTypes.slice(0, 2).join(' / ')}</span>
-                    <span>{item.reviewed}/{item.count} 已复盘</span>
+                    <span>{item.reviews ? `复盘 ${item.good}/${item.reviews}` : '未复盘'}</span>
+                    {item.accuracyInterval && <span>正确率 {item.accuracyInterval.rate}%（{item.accuracyInterval.low}–{item.accuracyInterval.high}%）</span>}
+                    {!item.accuracyInterval && <span>{item.errorTypes.slice(0, 2).join(' / ')}</span>}
                   </div>
                 </div>
               </button>

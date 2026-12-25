@@ -87,12 +87,21 @@ export default function Analysis({ questions, settings, subjects: activeSubjects
         </div>
         <div className="analysis-hero__kpis">
           <div><span>平均掌握度</span><strong>{avgMastery}<em>分</em></strong><small>{masteryLabel(avgMastery)}</small></div>
-          <div><span>复盘正确率</span><strong>{reviewAccuracy == null ? '—' : reviewAccuracy}<em>{reviewAccuracy == null ? '' : '%'}</em></strong><small>{stats.reviews} 次复盘</small></div>
+          <div>
+            <span>复盘正确率</span>
+            <strong>{reviewAccuracy == null ? '—' : reviewAccuracy}<em>{reviewAccuracy == null ? '' : '%'}</em></strong>
+            <small>
+              {stats.reviews
+                ? `${stats.reviews} 次复盘 · 95% 区间 ${stats.accuracyInterval?.low ?? '—'}%–${stats.accuracyInterval?.high ?? '—'}%`
+                : '还没有复盘记录'}
+            </small>
+          </div>
           <div><span>高频错因</span><strong className="analysis-hero__text">{topError?.name || '—'}</strong><small>{topError ? `占 ${topError.share}%` : '暂无数据'}</small></div>
         </div>
         <div className="analysis-hero__actions">
           <Button size="sm" icon="paper" onClick={() => onNavigate('paper')}>按薄弱点组卷</Button>
           <Button size="sm" variant="ghost" icon="review" onClick={() => onNavigate('review')}>去复盘</Button>
+          <Button size="sm" variant="ghost" icon="target" onClick={() => onNavigate('modeling')}>模型中心</Button>
         </div>
       </section>
 
@@ -119,7 +128,8 @@ export default function Analysis({ questions, settings, subjects: activeSubjects
           </div>
           <div className="analysis-note">
             <Icon name="info" size={14} />
-            掌握度 = 100 − 平均错题权重 − 题量风险 + 复盘增益；权重含难度、星级、错因。满分不是“全对”，而是该模块风险足够低。
+            掌握度 = 旧公式（100 − 平均错题权重 − 题量风险 + 复盘增益）；「证据不足」表示错题 &lt; 3 道且复盘 &lt; 2 次，不据此下强结论。
+            v2 六指标 + AHP/熵权 + TOPSIS 见「模型中心 → 诊断 2.0」。
           </div>
         </section>
 
@@ -156,6 +166,13 @@ export default function Analysis({ questions, settings, subjects: activeSubjects
                       <span>{item.count} 题</span>
                       <span>{item.errorTypes.join(' / ')}</span>
                       <span>{item.reviewed}/{item.count} 已复盘</span>
+                      {item.reviews > 0 && (
+                        <span title="95% Wilson 区间">
+                          复盘 {item.good}/{item.reviews}
+                          {item.accuracyInterval ? `（${item.accuracyInterval.low}–${item.accuracyInterval.high}%）` : ''}
+                        </span>
+                      )}
+                      {item.evidence && !item.evidence.ok && <span className="evidence-chip">证据不足</span>}
                       <span className={`mastery-label tone-${masteryTone(item.score)}`}>{masteryLabel(item.score)}</span>
                     </span>
                   </span>
@@ -253,7 +270,16 @@ export default function Analysis({ questions, settings, subjects: activeSubjects
                         </span>
                       </td>
                       <td>{s.unreviewed}</td>
-                      <td>{acc == null ? '—' : `${acc}%`}</td>
+                      <td>
+                        {acc == null ? '—' : (
+                          <>
+                            {acc}%
+                            {s.accuracyInterval && (
+                              <em className="ci-mini">95% {s.accuracyInterval.low}–{s.accuracyInterval.high}%</em>
+                            )}
+                          </>
+                        )}
+                      </td>
                       <td><Icon name="chevronRight" size={14} /></td>
                     </tr>
                   );
@@ -290,7 +316,10 @@ export default function Analysis({ questions, settings, subjects: activeSubjects
                 <button type="button" key={item.id} onClick={() => onNavigate('bank', { subject: item.subject, knowledge: item.id })}>
                   <span className="knowledge-table__subject" style={{ color: subjectInfo(item.subject).color }}>{subjectInfo(item.subject).short}</span>
                   <span className="knowledge-table__name">{item.name}</span>
-                  <span className="knowledge-table__count">{item.count} 题</span>
+                  <span className="knowledge-table__count">
+                    {item.count} 题
+                    {item.evidence && !item.evidence.ok && <span className="evidence-chip">证据不足</span>}
+                  </span>
                   <span className="knowledge-table__bar"><ProgressBar value={item.score} tone={masteryTone(item.score) === 'danger' ? 'accent' : 'ink'} height={4} /></span>
                   <span className={`knowledge-table__score tone-${masteryTone(item.score)}`}>{item.score}</span>
                 </button>

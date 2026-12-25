@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import { Badge, Button, DifficultyBadge, EmptyState, MasteryBadge, PageHeader, ProgressBar, Stars, SubjectMark } from '../components/ui.jsx';
 import {
@@ -9,6 +9,9 @@ import {
   upcomingQuestions,
 } from '../lib/stats.js';
 import { formatDate, knowledgeName, relativeDay, subjectInfo } from '../lib/format.js';
+import { predictReviewProbability } from '../lib/modeling/predict.js';
+import { wilsonPercent } from '../lib/modeling/metrics.js';
+import CalibrationCard from '../components/modeling/CalibrationCard.jsx';
 
 const RESULT_OPTIONS = [
   { id: 'bad', label: '未掌握', hint: '重新学一遍', icon: 'refresh', tone: 'bad' },
@@ -36,6 +39,11 @@ export default function Review({
   const [results, setResults] = useState([]);
   const [skipped, setSkipped] = useState([]);
   const [round, setRound] = useState(0);
+  const [confidence, setConfidence] = useState(60);
+  // 1.11：只有主动拖动滑块才算一次自评，避免默认值被当成用户判断污染自评对照数据
+  const [confidenceTouched, setConfidenceTouched] = useState(false);
+  // 1.11：当前题在「结果出现前」的模型预测 p_good（写入复盘记录用于样本外校准）
+  const predictionRef = useRef(new Map());
 
   useEffect(() => {
     const due = dueQuestions(questions);
@@ -49,6 +57,9 @@ export default function Review({
     setNote('');
     setResults([]);
     setSkipped([]);
+    setConfidence(60);
+    setConfidenceTouched(false);
+    predictionRef.current = new Map();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionKey, round]);
 
@@ -65,12 +76,31 @@ export default function Review({
     .slice(0, 4);
   const focusQuestion = focusId ? questions.find((q) => q.id === focusId) : null;
 
+  useEffect(() => {
+    if (!current) return;
+    if (!predictionRef.current.has(current.id)) {
+      predictionRef.current.set(current.id, predictReviewProbability(current, questions, new Date()));
+    }
+  }, [current, questions, sessionKey, round]);
+
   function advance(result, id) {
     if (!id) return;
-    onReview(id, { result, note: note.trim() });
+    const prediction =
+      predictionRef.current.get(id) ||
+      (current ? predictReviewProbability(current, questions, new Date()) : null);
+    onReview(id, {
+      result,
+      note: note.trim(),
+      predictedP: prediction?.p,
+      predictedModel: prediction?.model || '',
+      predictedAt: prediction?.predictedAt || new Date().toISOString(),
+      confidenceP: confidenceTouched ? confidence / 100 : undefined,
+    });
     setResults((prev) => [...prev, { id, result }]);
     setNote('');
     setRevealed(false);
+    setConfidence(60);
+    setConfidenceTouched(false);
     setCursor((n) => n + 1);
   }
 
@@ -79,6 +109,8 @@ export default function Review({
     setSkipped((prev) => [...new Set([...prev, current.id])]);
     setNote('');
     setRevealed(false);
+    setConfidence(60);
+    setConfidenceTouched(false);
     setCursor((n) => n + 1);
   }
 
@@ -89,6 +121,7 @@ export default function Review({
   const goodCount = results.filter((r) => r.result === 'good').length;
   const fuzzyCount = results.filter((r) => r.result === 'fuzzy').length;
   const badCount = results.filter((r) => r.result === 'bad').length;
+  const roundInterval = wilsonPercent(goodCount, results.length);
 
   return (
     <div className="page review-page">
@@ -157,14 +190,38 @@ export default function Review({
               </div>
 
               {!revealed ? (
-                <div className="review-reveal">
-                  <div className="review-reveal__hint">
-                    <Icon name="edit" size={18} />
-                    <span>先在纸上独立重做一遍，再查看答案与错因。</span>
+                <>
+                  <div className="review-forecast">
+                    <div className="review-forecast__head">
+                      <span>先估一估：这次能独立做对的概率</span>
+                      <strong>{confidenceTouched ? `${confidence}%` : '未自评'}</strong>
+                    </div>
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      step="5"
+                      value={confidence}
+                      onChange={(e) => {
+                        setConfidence(Number(e.target.value));
+                        setConfidenceTouched(true);
+                      }}
+                      aria-label="复盘前自评概率"
+                    />
+                    <p>
+                      拖动滑块才算自评（不拖动不记录）。只用于模型校准、保存在本机；模型也在后台写下了自己的预测，结果出现前互不可见，
+                      避免互相影响，也不影响复习安排。
+                    </p>
                   </div>
-                  <Button icon="eye" onClick={() => setRevealed(true)}>做完，显示答案</Button>
-                  <button type="button" className="skip-link" onClick={skip}>暂时跳过</button>
-                </div>
+                  <div className="review-reveal">
+                    <div className="review-reveal__hint">
+                      <Icon name="edit" size={18} />
+                      <span>先在纸上独立重做一遍，再查看答案与错因。</span>
+                    </div>
+                    <Button icon="eye" onClick={() => setRevealed(true)}>做完，显示答案</Button>
+                    <button type="button" className="skip-link" onClick={skip}>暂时跳过</button>
+                  </div>
+                </>
               ) : (
                 <div className="review-answer">
                   <div className="review-answer__block review-answer__block--wrong">
@@ -281,10 +338,15 @@ export default function Review({
                 {skipped.length ? ` · 跳过 ${skipped.length} 道` : ''}
               </p>
               <div className="review-complete__stats">
-                <div><span>本轮正确率</span><strong>{results.length ? Math.round((goodCount / results.length) * 100) : 0}%</strong></div>
+                <div>
+                  <span>本轮正确率（n={results.length}）</span>
+                  <strong>{results.length ? Math.round((goodCount / results.length) * 100) : 0}%</strong>
+                  {roundInterval && <em className="review-ci">95% 区间 {roundInterval.low}%–{roundInterval.high}%</em>}
+                </div>
                 <div><span>累计复盘</span><strong>{stats.reviews} 次</strong></div>
                 <div><span>待复盘</span><strong>{dueQuestions(questions).length} 题</strong></div>
               </div>
+              <CalibrationCard questions={questions} onOpen={() => onNavigate('modeling')} />
               <div className="review-complete__actions">
                 {dueQuestions(questions).length > 0 && <Button icon="refresh" onClick={restart}>再做一批</Button>}
                 <Button variant="secondary" icon="paper" onClick={() => onNavigate('paper')}>按薄弱点组卷</Button>

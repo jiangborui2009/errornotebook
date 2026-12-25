@@ -36,6 +36,33 @@ export async function compressImage(dataUrl, max = 1400, quality = 0.8) {
   return canvas.toDataURL('image/jpeg', quality);
 }
 
+/**
+ * 按 0–1000 归一化 bbox 裁剪图片区域（1.11 自动分题：为每道题保存独立原图）。
+ * padding 为归一化边距（例如 0.015 表示上下左右各多留 1.5%），maxSize 限制输出最长边。
+ */
+export async function cropImageRegion(dataUrl, bbox, { padding = 0.015, maxSize = 1400, quality = 0.86 } = {}) {
+  if (!Array.isArray(bbox) || bbox.length !== 4) throw new Error('裁剪区域无效');
+  const image = await loadImage(dataUrl);
+  const [nx1, ny1, nx2, ny2] = bbox.map(Number);
+  if (![nx1, ny1, nx2, ny2].every(Number.isFinite)) throw new Error('裁剪区域无效');
+  const pad = Math.max(0, Number(padding) || 0) * 1000;
+  const x1 = Math.max(0, Math.floor(((nx1 - pad) / 1000) * image.width));
+  const y1 = Math.max(0, Math.floor(((ny1 - pad) / 1000) * image.height));
+  const x2 = Math.min(image.width, Math.ceil(((nx2 + pad) / 1000) * image.width));
+  const y2 = Math.min(image.height, Math.ceil(((ny2 + pad) / 1000) * image.height));
+  const width = Math.max(1, x2 - x1);
+  const height = Math.max(1, y2 - y1);
+  const scale = Math.min(1, (Number(maxSize) || 1400) / Math.max(width, height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(image, x1, y1, width, height, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', Math.min(0.95, Math.max(0.5, Number(quality) || 0.86)));
+}
+
 export function readAsDataURL(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();

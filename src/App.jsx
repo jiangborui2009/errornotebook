@@ -11,6 +11,7 @@ import Exams from './views/Exams.jsx';
 import Essays from './views/Essays.jsx';
 import Checkin from './views/Checkin.jsx';
 import Settings from './views/Settings.jsx';
+import Modeling from './views/Modeling.jsx';
 import EntryModal from './components/EntryModal.jsx';
 import QuestionDrawer from './components/QuestionDrawer.jsx';
 import AIModal from './components/AIModal.jsx';
@@ -32,6 +33,8 @@ import { mergeSnapshots, syncNow } from './lib/sync.js';
 import { APP_VERSION, UPDATE_CHECK_INTERVAL, UPDATE_FOCUS_GAP, checkForUpdates, loadUpdateMemory, saveUpdateMemory } from './lib/updates.js';
 import { runInAppUpdate } from './lib/updater.js';
 import { activeSubjectsFor, normalizeElectives } from './data/taxonomy.js';
+import { normalizeModelingSettings } from './lib/modeling/config.js';
+import { normalizeN1 } from './lib/modeling/n1.js';
 
 const PRIMARY_NAV = [
   { id: 'dashboard', label: '总览', short: '总览', icon: 'home' },
@@ -43,6 +46,7 @@ const PRIMARY_NAV = [
 
 const MORE_NAV = [
   { id: 'analysis', label: '薄弱分析', short: '分析', icon: 'chart' },
+  { id: 'modeling', label: '模型中心', short: '模型', icon: 'target' },
   { id: 'exams', label: '成绩档案', short: '成绩', icon: 'calendar' },
   { id: 'checkin', label: '学习签到', short: '签到', icon: 'flame' },
 ];
@@ -54,6 +58,7 @@ const MOBILE_MORE_ROUTES = new Set(['paper', ...MORE_NAV.map((item) => item.id)]
 const MORE_SHEET_DESC = {
   paper: '选题、排版、打印与导出 PDF',
   analysis: '薄弱知识点与掌握度',
+  modeling: '校准闭环、诊断 2.0、模拟器与 N1 实验',
   exams: '历次成绩与考试安排',
   checkin: '录题签到、连续天数与里程碑',
   settings: 'AI、选科与数据备份',
@@ -366,7 +371,7 @@ export default function App() {
     setEditing(null);
   }
 
-  async function handleSaveQuestion(question) {
+  async function handleSaveQuestion(question, options = {}) {
     setDb((prev) => {
       const exists = prev.questions.some((q) => q.id === question.id);
       return {
@@ -376,6 +381,8 @@ export default function App() {
           : [question, ...prev.questions],
       };
     });
+    // 1.11：自动分题批量保存时逐条静默写入，由录入弹窗统一提示「已分条录入 N 道题」
+    if (options?.silent) return;
     if (!editing) {
       showToast(checkedInToday ? '已保存，薄弱点分析已更新' : '已保存，今日签到成功，连续天数已更新');
     } else {
@@ -484,9 +491,19 @@ export default function App() {
     }));
   }
 
-  function recordReview(id, { result, note }) {
+  function recordReview(id, payload = {}) {
+    const { result, note = '', predictedP, predictedModel = '', predictedAt = '', confidenceP } = payload;
     const now = new Date().toISOString();
     const record = { id: uid('r'), at: now, result, note: note || '' };
+    // 1.11：记录复盘前的模型预测 p_good 与自评概率，用于样本外校准（N1 预测校准子研究）
+    if (Number.isFinite(Number(predictedP))) {
+      record.predictedP = Math.min(1, Math.max(0, Number(predictedP)));
+      record.predictedModel = predictedModel || '';
+      record.predictedAt = predictedAt || now;
+    }
+    if (Number.isFinite(Number(confidenceP))) {
+      record.confidenceP = Math.min(1, Math.max(0, Number(confidenceP)));
+    }
     const mastery = result === 'good' ? 'mastered' : 'shaky';
     const current = questions.find((q) => q.id === id);
     if (current) {
@@ -594,6 +611,8 @@ export default function App() {
     const localExams = db.exams || [];
     const localExamPlan = db.examPlan || [];
     const localEssays = db.essays || [];
+    const localN1 = db.n1 || null;
+    const localSimulatorLogs = db.simulatorLogs || [];
     const result = await syncNow({
       endpoint,
       token,
@@ -603,6 +622,8 @@ export default function App() {
       exams: localExams,
       examPlan: localExamPlan,
       essays: localEssays,
+      n1: localN1,
+      simulatorLogs: localSimulatorLogs,
     });
     const now = new Date().toISOString();
     setDb((prev) => {
@@ -614,6 +635,8 @@ export default function App() {
               exams: result.exams || [],
               examPlan: result.examPlan || [],
               essays: result.essays || [],
+              n1: result.n1 || prev.n1,
+              simulatorLogs: result.simulatorLogs || [],
             }
           : mergeSnapshots(
               {
@@ -622,6 +645,8 @@ export default function App() {
                 exams: prev.exams || [],
                 examPlan: prev.examPlan || [],
                 essays: prev.essays || [],
+                n1: prev.n1,
+                simulatorLogs: prev.simulatorLogs || [],
               },
               {
                 questions: result.questions,
@@ -629,6 +654,8 @@ export default function App() {
                 exams: result.exams || [],
                 examPlan: result.examPlan || [],
                 essays: result.essays || [],
+                n1: result.n1,
+                simulatorLogs: result.simulatorLogs || [],
               },
             );
       return {
@@ -638,6 +665,8 @@ export default function App() {
         exams: next.exams || prev.exams || [],
         examPlan: next.examPlan || prev.examPlan || [],
         essays: next.essays || prev.essays || [],
+        n1: next.n1 || prev.n1,
+        simulatorLogs: next.simulatorLogs || prev.simulatorLogs || [],
         settings: { ...prev.settings, sync: { ...prev.settings.sync, lastSyncAt: now } },
       };
     });
@@ -680,6 +709,27 @@ export default function App() {
     return { ok: true };
   }
 
+  // ===== 1.11 模型中心：设置、N1 实验、模拟器回测日志 =====
+  function updateModeling(patch = {}) {
+    setDb((prev) => {
+      const current = normalizeModelingSettings(prev.settings.modeling);
+      const nextModeling = {
+        ...current,
+        ...patch,
+        simulator: { ...current.simulator, ...(patch.simulator || {}) },
+      };
+      return { ...prev, settings: { ...prev.settings, modeling: nextModeling } };
+    });
+  }
+
+  function updateN1(patch = {}) {
+    setDb((prev) => ({ ...prev, n1: normalizeN1({ ...(prev.n1 || {}), ...patch }) }));
+  }
+
+  function updateSimulatorLogs(nextLogs) {
+    setDb((prev) => ({ ...prev, simulatorLogs: Array.isArray(nextLogs) ? nextLogs : [] }));
+  }
+
   function completeOnboarding({ electives, ai }) {
     setDb((prev) => ({
       ...prev,
@@ -711,6 +761,8 @@ export default function App() {
           exams: db.exams || [],
           examPlan: db.examPlan || [],
           essays: db.essays || [],
+          n1: db.n1 || null,
+          simulatorLogs: db.simulatorLogs || [],
         });
         const now = new Date().toISOString();
         setDb((prev) => {
@@ -721,6 +773,8 @@ export default function App() {
               exams: prev.exams || [],
               examPlan: prev.examPlan || [],
               essays: prev.essays || [],
+              n1: prev.n1,
+              simulatorLogs: prev.simulatorLogs || [],
             },
             {
               questions: result.questions,
@@ -728,6 +782,8 @@ export default function App() {
               exams: result.exams || [],
               examPlan: result.examPlan || [],
               essays: result.essays || [],
+              n1: result.n1,
+              simulatorLogs: result.simulatorLogs || [],
             },
           );
           return {
@@ -737,6 +793,8 @@ export default function App() {
             exams: merged.exams || prev.exams || [],
             examPlan: merged.examPlan || prev.examPlan || [],
             essays: merged.essays || prev.essays || [],
+            n1: merged.n1 || prev.n1,
+            simulatorLogs: merged.simulatorLogs || prev.simulatorLogs || [],
             settings: { ...prev.settings, sync: { ...prev.settings.sync, lastSyncAt: now } },
           };
         });
@@ -981,6 +1039,20 @@ export default function App() {
             onAdd={() => openEntry()}
           />
         )}
+        {activeRoute === 'modeling' && (
+          <Modeling
+            questions={questions}
+            settings={settings}
+            subjects={activeSubjects}
+            n1={db.n1}
+            simulatorLogs={db.simulatorLogs || []}
+            onUpdateModeling={updateModeling}
+            onUpdateN1={updateN1}
+            onUpdateSimulatorLogs={updateSimulatorLogs}
+            onNavigate={navigate}
+            onToast={showToast}
+          />
+        )}
         {activeRoute === 'exams' && (
           <Exams
             exams={exams}
@@ -1126,6 +1198,7 @@ export default function App() {
         subjects={activeSubjects}
         onClose={closeEntry}
         onSave={handleSaveQuestion}
+        onToast={showToast}
         ai={settings.ai}
         onOpenSettings={() => {
           closeEntry();

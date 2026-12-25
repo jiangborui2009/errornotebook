@@ -2,10 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from './Icon.jsx';
 import { Badge, Button, Field, IconButton, Modal, Stars } from './ui.jsx';
 import { DIFFICULTY, ERROR_TYPES, KNOWLEDGE, STAR_LABELS, SUBJECTS, classifyQuestion, knowledgeFor, subjectById } from '../data/taxonomy.js';
-import { compressImage, fileToImage, parseOCRText, recognizeImage } from '../lib/ocr.js';
+import { compressImage, cropImageRegion, fileToImage, parseOCRText, recognizeImage } from '../lib/ocr.js';
 import { latexToText } from '../lib/latex.js';
 import { activeOcrEngine, aiVisionModel, ocrImageWithAI, recognizeWithGlmOcr } from '../lib/ai.js';
-import { uid } from '../lib/format.js';
+import { knowledgeName, subjectInfo, uid } from '../lib/format.js';
+import { splitBlockPreview, splitMultiQuestion } from '../lib/splitter.js';
 
 const blankForm = {
   subject: 'math',
@@ -36,7 +37,7 @@ function initForm(initial) {
 
 const BLANK_OCR = { status: 'idle', engine: '', progress: 0, confidence: null, text: '', error: '', model: '', converted: false };
 
-export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenSettings, subjects }) {
+export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenSettings, subjects, onToast }) {
   const [form, setForm] = useState(blankForm);
   const [errors, setErrors] = useState({});
   const [tagInput, setTagInput] = useState('');
@@ -51,6 +52,11 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
   const [answerMode, setAnswerMode] = useState('ai');
   const [dragging, setDragging] = useState(false);
   const [notice, setNotice] = useState('');
+  // 1.11 自动分题：识别到多道题时进入勾选状态（blocks + 已选下标 + 分组 id）
+  const [splitState, setSplitState] = useState(null);
+  const [splitImages, setSplitImages] = useState([]);
+  const [splitBusy, setSplitBusy] = useState(false);
+  const [splitProgress, setSplitProgress] = useState('');
   const albumRef = useRef(null);
   const cameraRef = useRef(null);
   const answerFileRef = useRef(null);
@@ -73,7 +79,37 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
     setAnswerMode('ai');
     pasteTargetRef.current = 'question';
     setNotice('');
+    setSplitState(null);
+    setSplitImages([]);
+    setSplitBusy(false);
+    setSplitProgress('');
   }, [open, initial]);
+
+  // 自动分题：为每道题异步裁剪缩略图（有版面 bbox 时），用于确认勾选的题目区域
+  useEffect(() => {
+    const blocks = splitState?.blocks;
+    if (!blocks || !blocks.length || !imagePreview) {
+      setSplitImages([]);
+      return undefined;
+    }
+    let cancelled = false;
+    (async () => {
+      const thumbs = await Promise.all(
+        blocks.map(async (block) => {
+          if (!block.bbox) return '';
+          try {
+            return await cropImageRegion(imagePreview, block.bbox, { padding: 0.02, maxSize: 520, quality: 0.72 });
+          } catch (error) {
+            return '';
+          }
+        }),
+      );
+      if (!cancelled) setSplitImages(thumbs);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [splitState?.blocks, imagePreview]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -152,6 +188,10 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
       setImagePreview(image.dataUrl);
       setImageInfo({ width: image.width, height: image.height, name: file.name });
       setOcrState({ ...BLANK_OCR, status: 'ready' });
+      setSplitState(null);
+      setSplitImages([]);
+      setSplitBusy(false);
+      setSplitProgress('');
       setNotice('');
     } catch (error) {
       setOcrState((s) => ({ ...s, status: 'error', error: error.message }));
@@ -243,18 +283,17 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
     const raw = String(rawText || '');
     const text = latexToText(raw);
     const hadLatex = /\$|\\[a-zA-Z]+|\\\(|\\\[|\^[A-Za-z0-9{(\\]|_[A-Za-z0-9{(\\]/.test(raw);
+    const split = splitMultiQuestion({
+      text,
+      layout: meta.layout || null,
+      imageSize: imageInfo ? { width: imageInfo.width, height: imageInfo.height } : null,
+      // 以当前所选学科为准：分类器只负责匹配知识点，避免把数学题误判成其他学科后分条跑错科目
+      subjects: form.subject ? [{ id: form.subject }] : allowedSubjects,
+    });
     const parsed = parseOCRText(text);
-    if (!parsed.stem && !parsed.answer) {
+    if (!parsed.stem && !parsed.answer && !split.blocks.length) {
       throw new Error('没有识别到文字，请换一张更清晰、正向的图片。');
     }
-    setForm((prev) => ({
-      ...prev,
-      stem: prev.stem.trim() ? prev.stem : parsed.stem,
-      answer: prev.answer.trim() ? prev.answer : parsed.answer,
-      myAnswer: prev.myAnswer?.trim() ? prev.myAnswer : (parsed.myAnswer || ''),
-      analysis: prev.analysis.trim() ? prev.analysis : parsed.analysis,
-      wrongReason: prev.wrongReason.trim() ? prev.wrongReason : parsed.wrongReason,
-    }));
     setOcrState({
       status: 'done',
       engine: meta.engine || 'local',
@@ -265,6 +304,28 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
       model: meta.model || '',
       converted: hadLatex && text !== raw.trim(),
     });
+    if (split.multi) {
+      // 1.11：同一张照片里识别到多道题 → 先不填表，等用户勾选后分条录入或合并
+      setSplitState({
+        blocks: split.blocks,
+        preamble: split.preamble,
+        selected: split.blocks.map((_, index) => index),
+        groupId: uid('split'),
+      });
+      setSplitImages([]);
+      setNotice(`识别到 ${split.blocks.length} 道题：勾选要录入的题目后点「分条录入」，也可以合并成一道题。`);
+      return;
+    }
+    setSplitState(null);
+    setSplitImages([]);
+    setForm((prev) => ({
+      ...prev,
+      stem: prev.stem.trim() ? prev.stem : parsed.stem,
+      answer: prev.answer.trim() ? prev.answer : parsed.answer,
+      myAnswer: prev.myAnswer?.trim() ? prev.myAnswer : (parsed.myAnswer || ''),
+      analysis: prev.analysis.trim() ? prev.analysis : parsed.analysis,
+      wrongReason: prev.wrongReason.trim() ? prev.wrongReason : parsed.wrongReason,
+    }));
     setNotice(
       meta.engine === 'local'
         ? 'OCR 识别完成，已填入空白字段；请核对题干与公式。'
@@ -319,6 +380,7 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
     try {
       let text = '';
       let model = visionModel;
+      let layout = null;
       if (isGlmOcr) {
         const result = await recognizeWithGlmOcr(ai, imagePreview, {
           onProgress: (progress) => {
@@ -327,6 +389,8 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
         });
         text = result.text;
         model = result.model || 'glm-ocr';
+        // 1.11：GLM-OCR 的 json_result 自带版面块 bbox，用于自动分题与按题裁剪原图
+        layout = result.json || null;
       } else {
         const result = await ocrImageWithAI(ai, imagePreview, {
           onProgress: (progress) => {
@@ -336,7 +400,7 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
         text = result.content;
         model = result.model || visionModel;
       }
-      applyRecognition(text, { engine: engineName, model });
+      applyRecognition(text, { engine: engineName, model, layout });
     } catch (error) {
       setOcrState({
         ...BLANK_OCR,
@@ -359,7 +423,144 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
       analysis: parsed.analysis || prev.analysis,
       wrongReason: parsed.wrongReason || prev.wrongReason,
     }));
+    setSplitState(null);
+    setSplitImages([]);
     setNotice('已用识别结果覆盖对应字段。');
+  }
+
+  // ===== 1.11 自动分题：勾选、合并、分条保存 =====
+  function toggleSplitIndex(index) {
+    setSplitState((prev) => {
+      if (!prev) return prev;
+      const exists = prev.selected.includes(index);
+      const selected = exists
+        ? prev.selected.filter((item) => item !== index)
+        : [...prev.selected, index].sort((a, b) => a - b);
+      return { ...prev, selected };
+    });
+  }
+
+  function toggleAllSplit() {
+    setSplitState((prev) => {
+      if (!prev) return prev;
+      const allSelected = prev.selected.length === prev.blocks.length;
+      return { ...prev, selected: allSelected ? [] : prev.blocks.map((_, index) => index) };
+    });
+  }
+
+  function applyMergedToForm() {
+    if (!ocrState.text) return;
+    const parsed = parseOCRText(ocrState.text);
+    setForm((prev) => ({
+      ...prev,
+      stem: prev.stem.trim() ? prev.stem : parsed.stem,
+      answer: prev.answer.trim() ? prev.answer : parsed.answer,
+      myAnswer: prev.myAnswer?.trim() ? prev.myAnswer : (parsed.myAnswer || ''),
+      analysis: prev.analysis.trim() ? prev.analysis : parsed.analysis,
+      wrongReason: prev.wrongReason.trim() ? prev.wrongReason : parsed.wrongReason,
+    }));
+    setSplitState(null);
+    setSplitImages([]);
+    setNotice('已把识别内容合并填入表单，可在下方手动拆分。');
+  }
+
+  function splitTarget(block) {
+    const subject = block.subject || form.subject;
+    const list = KNOWLEDGE[subject] || [];
+    const knowledge =
+      block.subject === subject && list.some((item) => item.id === block.knowledge)
+        ? block.knowledge
+        : subject === form.subject && form.knowledge
+          ? form.knowledge
+          : list[0]?.id || '';
+    return { subject, knowledge };
+  }
+
+  async function saveSplitSelection() {
+    if (!splitState || splitBusy) return;
+    const picked = splitState.selected.filter((index) => splitState.blocks[index]);
+    if (!picked.length) {
+      setNotice('请先勾选至少一道要录入的题目。');
+      return;
+    }
+    setSplitBusy(true);
+    let saved = 0;
+    try {
+      const images = {};
+      let fallbackImage = '';
+      for (let k = 0; k < picked.length; k += 1) {
+        const index = picked[k];
+        const block = splitState.blocks[index];
+        setSplitProgress(`正在整理题目图片 ${k + 1}/${picked.length}`);
+        if (block.bbox) {
+          try {
+            const cropped = await cropImageRegion(imagePreview, block.bbox, { padding: 0.02, maxSize: 1400, quality: 0.86 });
+            if (cropped) {
+              images[index] = cropped;
+              continue;
+            }
+          } catch (error) {
+            // 裁剪失败时退回整张原图
+          }
+        }
+        if (!fallbackImage) fallbackImage = await compressImage(imagePreview);
+        images[index] = fallbackImage;
+      }
+      for (let k = 0; k < picked.length; k += 1) {
+        const index = picked[k];
+        const block = splitState.blocks[index];
+        const target = splitTarget(block);
+        setSplitProgress(`正在保存 ${k + 1}/${picked.length}`);
+        const now = new Date().toISOString();
+        await onSave?.(
+          {
+            ...blankForm,
+            id: uid('q'),
+            subject: target.subject,
+            knowledge: target.knowledge,
+            stem: block.stem.trim(),
+            answer: (block.answer || '').trim(),
+            myAnswer: (block.myAnswer || '').trim(),
+            analysis: (block.analysis || '').trim(),
+            wrongReason: (block.wrongReason || '').trim(),
+            mistakeType: block.mistakeType || '概念不清',
+            difficulty: 3,
+            stars: 3,
+            tags: [],
+            source: form.source.trim(),
+            image: images[index] || '',
+            analysisImage: '',
+            createdAt: now,
+            updatedAt: now,
+            reviewRecords: [],
+            reviewCount: 0,
+            lastReviewedAt: '',
+            mastery: 'new',
+            favorite: false,
+            aiExplanation: '',
+            aiSimilar: '',
+            splitFrom: { groupId: splitState.groupId, index, total: splitState.blocks.length, number: block.number },
+          },
+          { silent: true },
+        );
+        saved += 1;
+      }
+      onToast?.({ type: 'success', message: `已分条录入 ${saved} 道题` });
+      setSplitState(null);
+      setSplitImages([]);
+      setForm(initForm(null));
+      setImagePreview('');
+      setImageInfo(null);
+      setOcrState({ ...BLANK_OCR });
+      setAnswerImagePreview('');
+      setAnswerStatus('');
+      setNotice(`已分条录入 ${saved} 道题，可继续录入下一张。`);
+    } catch (error) {
+      setNotice(saved > 0 ? `已保存 ${saved} 道，第 ${saved + 1} 道保存失败：${error.message || '请重试'}` : error.message || '分条录入失败，请重试。');
+    } finally {
+      setSplitBusy(false);
+      setSplitProgress('');
+    }
   }
 
   function addTag(raw) {
@@ -557,7 +758,7 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
                 <>
                   <img src={imagePreview} alt="错题题目预览" />
                   <div className="ocr-zone__image-actions">
-                    <IconButton icon="trash" label="移除图片" size={15} variant="light" onClick={() => { setImagePreview(''); setImageInfo(null); setOcrState({ ...BLANK_OCR }); }} />
+                    <IconButton icon="trash" label="移除图片" size={15} variant="light" onClick={() => { setImagePreview(''); setImageInfo(null); setOcrState({ ...BLANK_OCR }); setSplitState(null); setSplitImages([]); }} />
                   </div>
                 </>
               ) : (
@@ -668,17 +869,21 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
                         </span>
                       </div>
                       <p>
-                        {ocrState.engine === 'local'
-                          ? '已按“答案 / 解析 / 错因”标题自动拆分，填入下方空白字段。'
-                          : '已按标题拆分并填入下方空白字段，公式请再核对一遍。'}
+                        {splitState
+                          ? `识别到 ${splitState.blocks.length} 道题：请在下方勾选要录入的题目后分条录入。`
+                          : ocrState.engine === 'local'
+                            ? '已按“答案 / 解析 / 错因”标题自动拆分，填入下方空白字段。'
+                            : '已按标题拆分并填入下方空白字段，公式请再核对一遍。'}
                       </p>
                       {ocrState.converted && (
                         <p className="ocr-converted">已将 LaTeX 公式转换为可读符号</p>
                       )}
-                      <div className="ocr-result__actions">
-                        <button type="button" onClick={overwriteWithOCR}>覆盖已填内容</button>
-                        <button type="button" onClick={() => setOcrState((s) => ({ ...s, text: '' }))}>收起原文</button>
-                      </div>
+                      {!splitState && (
+                        <div className="ocr-result__actions">
+                          <button type="button" onClick={overwriteWithOCR}>覆盖已填内容</button>
+                          <button type="button" onClick={() => setOcrState((s) => ({ ...s, text: '' }))}>收起原文</button>
+                        </div>
+                      )}
                       {ocrState.text && (
                         <details>
                           <summary>{ocrState.converted ? '查看转换后的识别文本' : '查看识别原文'}</summary>
@@ -701,6 +906,88 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
               {questionMode === 'ai' && notice && <div className="inline-note">{notice}</div>}
             </div>
           </div>
+
+          {splitState && (
+            <div className="split-panel">
+              <div className="split-panel__head">
+                <div className="split-panel__title">
+                  <span className="split-panel__icon"><Icon name="scissors" size={16} /></span>
+                  <div>
+                    <strong>识别到 {splitState.blocks.length} 道题</strong>
+                    <span>勾选要录入的题目，保存后每道题独立建档 · 已选 {splitState.selected.length}/{splitState.blocks.length}</span>
+                  </div>
+                </div>
+                <button type="button" className="text-action" onClick={toggleAllSplit} disabled={splitBusy}>
+                  {splitState.selected.length === splitState.blocks.length ? '全不选' : '全选'}
+                </button>
+              </div>
+              {splitState.preamble && (
+                <div className="split-panel__preamble" title={splitState.preamble}>
+                  <Icon name="file" size={13} />
+                  <span>{splitState.preamble.replace(/\n+/g, ' · ')}</span>
+                </div>
+              )}
+              <ul className="split-list">
+                {splitState.blocks.map((block, index) => {
+                  const checked = splitState.selected.includes(index);
+                  const target = splitTarget(block);
+                  const thumb = splitImages[index];
+                  const autoName = block.subject === target.subject && block.knowledgeName
+                    ? block.knowledgeName
+                    : knowledgeName(target.subject, target.knowledge);
+                  return (
+                    <li key={`${splitState.groupId}_${index}`} className={`split-item ${checked ? 'is-selected' : ''}`}>
+                      <label className="split-item__label">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleSplitIndex(index)}
+                          disabled={splitBusy}
+                          aria-label={`选择第 ${block.number} 题`}
+                        />
+                        <span className="split-item__no">{block.number}</span>
+                        <span className="split-item__body">
+                          <span className="split-item__meta">
+                            <strong>第 {block.number} 题</strong>
+                            <em>{subjectInfo(target.subject).short} · {autoName}</em>
+                            <em>{block.chars} 字</em>
+                            {block.bbox && <em className="split-item__crop">已定位原图</em>}
+                          </span>
+                          <span className="split-item__preview">{splitBlockPreview(block, 110)}</span>
+                          {(block.answer || block.analysis) && (
+                            <span className="split-item__extra">
+                              {block.answer && <>答案 {block.answer.slice(0, 28)}{block.answer.length > 28 ? '…' : ''}</>}
+                              {block.answer && block.analysis && ' · '}
+                              {block.analysis && '含解析'}
+                            </span>
+                          )}
+                        </span>
+                      </label>
+                      <span className="split-item__thumb">
+                        {thumb ? <img src={thumb} alt={`第 ${block.number} 题原图区域`} /> : <span>{block.bbox ? <Icon name="scan" size={16} /> : '整图'}</span>}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className="split-panel__actions">
+                <Button
+                  icon="check"
+                  onClick={saveSplitSelection}
+                  loading={splitBusy}
+                  disabled={!splitState.selected.length || splitBusy}
+                >
+                  分条录入所选（{splitState.selected.length}）
+                </Button>
+                <Button variant="secondary" onClick={applyMergedToForm} disabled={splitBusy}>
+                  合并为一道题
+                </Button>
+                <span className="split-panel__hint">
+                  {splitBusy && splitProgress ? splitProgress : '每题独立保存；有版面定位时按题目区域裁剪原图，可在错题库继续编辑。'}
+                </span>
+              </div>
+            </div>
+          )}
 
           <Field label="题干" required error={errors.stem} hint={`${form.stem.length} 字`}>
             <textarea

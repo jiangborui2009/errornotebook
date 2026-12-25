@@ -1,3 +1,6 @@
+import { N1_SEED } from './modeling/config.js';
+import { normalizeN1 } from './modeling/n1.js';
+
 function normalizeBase(endpoint) {
   let base = String(endpoint || '').trim().replace(/\/+$/, '');
   if (!base) throw new Error('还没有填写同步服务地址');
@@ -58,7 +61,7 @@ async function pull(base, token) {
   });
 }
 
-async function push(base, token, { questions, paperIds, exams, examPlan, essays, baseRev, force }) {
+async function push(base, token, { questions, paperIds, exams, examPlan, essays, n1, simulatorLogs, baseRev, force }) {
   return request(`${base}/api/snapshot`, {
     method: 'PUT',
     headers: {
@@ -69,12 +72,14 @@ async function push(base, token, { questions, paperIds, exams, examPlan, essays,
       baseRev: baseRev == null ? 0 : baseRev,
       force: Boolean(force),
       data: {
-        schemaVersion: 1,
+        schemaVersion: 2,
         questions,
         paperIds,
         exams: Array.isArray(exams) ? exams : [],
         examPlan: Array.isArray(examPlan) ? examPlan : [],
         essays: Array.isArray(essays) ? essays : [],
+        n1: normalizeN1(n1),
+        simulatorLogs: Array.isArray(simulatorLogs) ? simulatorLogs : [],
       },
     }),
   }, 120000);
@@ -127,16 +132,23 @@ export function mergeSnapshots(local, remote) {
   [...(local?.paperIds || []), ...(remote?.paperIds || [])].forEach((id) => {
     if (ids.has(id) && !paperIds.includes(id)) paperIds.push(id);
   });
+  const localN1 = normalizeN1(local?.n1);
+  const remoteN1 = normalizeN1(remote?.n1);
   return {
     questions,
     paperIds,
     exams: mergeEntities(local?.exams, remote?.exams),
     examPlan: mergeEntities(local?.examPlan, remote?.examPlan),
     essays: mergeEntities(local?.essays, remote?.essays),
+    n1: {
+      seed: local?.n1?.seed ?? remote?.n1?.seed ?? N1_SEED,
+      pairs: mergeEntities(localN1.pairs, remoteN1.pairs),
+    },
+    simulatorLogs: mergeEntities(local?.simulatorLogs, remote?.simulatorLogs),
   };
 }
 
-export async function syncNow({ endpoint, token, mode = 'merge', questions = [], paperIds = [], exams = [], examPlan = [], essays = [] }) {
+export async function syncNow({ endpoint, token, mode = 'merge', questions = [], paperIds = [], exams = [], examPlan = [], essays = [], n1 = null, simulatorLogs = [] }) {
   const base = normalizeBase(endpoint);
   const key = tokenOf(token);
 
@@ -150,18 +162,20 @@ export async function syncNow({ endpoint, token, mode = 'merge', questions = [],
       exams: remote.data.exams || [],
       examPlan: remote.data.examPlan || [],
       essays: remote.data.essays || [],
+      n1: normalizeN1(remote.data.n1),
+      simulatorLogs: Array.isArray(remote.data.simulatorLogs) ? remote.data.simulatorLogs : [],
       rev: remote.rev,
     };
   }
 
   if (mode === 'push') {
-    const result = await push(base, key, { questions, paperIds, exams, examPlan, essays, force: true });
-    return { mode, questions, paperIds, exams, examPlan, essays, rev: result.rev };
+    const result = await push(base, key, { questions, paperIds, exams, examPlan, essays, n1, simulatorLogs, force: true });
+    return { mode, questions, paperIds, exams, examPlan, essays, n1: normalizeN1(n1), simulatorLogs, rev: result.rev };
   }
 
   const remote = await pull(base, key);
   const merged = mergeSnapshots(
-    { questions, paperIds, exams, examPlan, essays },
+    { questions, paperIds, exams, examPlan, essays, n1, simulatorLogs },
     remote?.data || { questions: [], paperIds: [], exams: [], examPlan: [], essays: [] },
   );
   try {
@@ -171,6 +185,8 @@ export async function syncNow({ endpoint, token, mode = 'merge', questions = [],
       exams: merged.exams,
       examPlan: merged.examPlan,
       essays: merged.essays,
+      n1: merged.n1,
+      simulatorLogs: merged.simulatorLogs,
       baseRev: remote.rev,
     });
     return { mode, ...merged, rev: result.rev };
@@ -183,6 +199,8 @@ export async function syncNow({ endpoint, token, mode = 'merge', questions = [],
         exams: retried.exams,
         examPlan: retried.examPlan,
         essays: retried.essays,
+        n1: retried.n1,
+        simulatorLogs: retried.simulatorLogs,
         baseRev: error.snapshot.rev,
       });
       return { mode, ...retried, rev: result.rev };

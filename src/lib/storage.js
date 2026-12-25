@@ -1,6 +1,8 @@
 import { createInitialDB, DEFAULT_SETTINGS } from '../data/seed.js';
 import { normalizeElectives } from '../data/taxonomy.js';
 import { countEssayChars } from './essay.js';
+import { normalizeModelingSettings } from './modeling/config.js';
+import { normalizeN1 } from './modeling/n1.js';
 
 export const STORAGE_KEY = 'shiyi_wrongbook_v1';
 export const BACKUP_KEY = 'shiyi_wrongbook_backup';
@@ -95,7 +97,21 @@ function mergeSettings(settings = {}) {
     paper: { ...DEFAULT_SETTINGS.paper, ...(settings.paper || {}) },
     sync: { ...DEFAULT_SETTINGS.sync, ...(settings.sync || {}) },
     updates: { ...DEFAULT_SETTINGS.updates, ...(settings.updates || {}) },
+    modeling: normalizeModelingSettings(settings.modeling),
   };
+}
+
+// schema v1 → v2 迁移：补齐 settings.modeling、n1、simulatorLogs；复盘记录字段原样保留
+function migrateDB(parsed) {
+  const n1 = normalizeN1(parsed?.n1);
+  const simulatorLogs = (Array.isArray(parsed?.simulatorLogs) ? parsed.simulatorLogs : [])
+    .filter((log) => log && typeof log === 'object')
+    .map((log, index) => ({
+      ...log,
+      id: log.id || `sim_${Date.now()}_${index}`,
+      at: log.at || new Date().toISOString(),
+    }));
+  return { schemaVersion: 2, n1, simulatorLogs };
 }
 
 function normalizeEssayRecord(essay, index = 0) {
@@ -141,6 +157,7 @@ function normalizeDB(parsed) {
   return {
     ...createInitialDB(),
     ...parsed,
+    ...migrateDB(parsed),
     questions,
     paperIds: (Array.isArray(parsed.paperIds) ? parsed.paperIds : []).filter((id) => questionIds.has(id)),
     exams: Array.isArray(parsed.exams) ? parsed.exams : [],
@@ -256,6 +273,7 @@ export function validateImport(raw) {
   return {
     ...createInitialDB(),
     ...parsed,
+    ...migrateDB(parsed),
     questions,
     paperIds: (Array.isArray(parsed.paperIds) ? parsed.paperIds : []).filter((id) => questionIds.has(id)),
     exams,
