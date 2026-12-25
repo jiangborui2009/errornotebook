@@ -3114,3 +3114,55 @@ input[type="date"] { color-scheme: light; }
   .collection-export__actions { width: 100%; }
   .collection-export__actions .btn { flex: 1 1 auto; justify-content: center; }
 }
+
+/* =========================================================
+   1.11 自动分题：逐题核对条（选择 → 编辑修改 → 保存下一题）
+   ========================================================= */
+.split-review-bar {
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  margin: 0 -22px 4px;
+  padding: 12px 22px 10px;
+  background: linear-gradient(180deg, #fdf8f2 0%, #fbf4ea 100%);
+  border-bottom: 1px solid var(--line-soft);
+  box-shadow: 0 8px 16px -14px rgba(31, 42, 51, 0.45);
+}
+.split-review-bar__head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; }
+.split-review-bar__badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 9px; border-radius: 999px;
+  background: var(--accent-soft); color: var(--accent-dark);
+  font-size: 11px; font-weight: 700;
+}
+.split-review-bar__head strong { font-size: 12.5px; color: var(--ink); }
+.split-review-bar__meta { font-size: 11px; color: var(--muted); }
+.split-review-bar__back {
+  margin-left: auto; border: 0; background: transparent; padding: 2px 0;
+  color: var(--muted); font-size: 11px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+.split-review-bar__back:hover { color: var(--accent-dark); }
+.split-review-bar__back:disabled { opacity: 0.5; cursor: not-allowed; }
+.split-review-bar__queue { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.split-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 10px 3px 5px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--panel); color: var(--muted);
+  font-size: 11px; line-height: 1.4; cursor: pointer; transition: all 0.15s ease;
+}
+.split-chip > span {
+  width: 17px; height: 17px; border-radius: 50%; flex: 0 0 auto;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--panel-strong); color: var(--ink-soft); font-size: 9.5px;
+}
+.split-chip.is-current { border-color: var(--accent); color: var(--accent-dark); background: #fffaf5; font-weight: 600; }
+.split-chip.is-current > span { background: var(--accent); color: #fff; }
+.split-chip.is-saved { border-color: #cfe2d3; background: var(--green-soft); color: var(--green); }
+.split-chip.is-saved.is-current { border-color: var(--accent); background: #fffaf5; color: var(--accent-dark); }
+.split-chip:disabled { opacity: 0.65; cursor: default; }
+.split-review-bar__hint { margin: 8px 0 0; font-size: 10.5px; line-height: 1.6; color: var(--muted); }
+
+@media (max-width: 720px) {
+  .split-review-bar { margin-left: -15px; margin-right: -15px; padding: 10px 15px 9px; }
+  .split-review-bar__back { margin-left: 0; }
+}

@@ -57,6 +57,8 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
   const [splitImages, setSplitImages] = useState([]);
   const [splitBusy, setSplitBusy] = useState(false);
   const [splitProgress, setSplitProgress] = useState('');
+  // 1.11.1：勾选后进入「逐题核对」——每题载入完整表单，可修改后再保存，不再直接批量入库
+  const [splitReview, setSplitReview] = useState(null);
   const albumRef = useRef(null);
   const cameraRef = useRef(null);
   const answerFileRef = useRef(null);
@@ -83,6 +85,7 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
     setSplitImages([]);
     setSplitBusy(false);
     setSplitProgress('');
+    setSplitReview(null);
   }, [open, initial]);
 
   // 自动分题：为每道题异步裁剪缩略图（有版面 bbox 时），用于确认勾选的题目区域
@@ -304,8 +307,8 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
       model: meta.model || '',
       converted: hadLatex && text !== raw.trim(),
     });
-    if (split.multi) {
-      // 1.11：同一张照片里识别到多道题 → 先不填表，等用户勾选后分条录入或合并
+    if (split.multi && !splitReview) {
+      // 1.11：同一张照片里识别到多道题 → 先不填表，等用户勾选后进入逐题核对
       setSplitState({
         blocks: split.blocks,
         preamble: split.preamble,
@@ -313,7 +316,7 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
         groupId: uid('split'),
       });
       setSplitImages([]);
-      setNotice(`识别到 ${split.blocks.length} 道题：勾选要录入的题目后点「分条录入」，也可以合并成一道题。`);
+      setNotice(`识别到 ${split.blocks.length} 道题：勾选题目后点「核对并录入所选」，下一步可以逐题修改再保存；也可以合并成一道题。`);
       return;
     }
     setSplitState(null);
@@ -428,7 +431,7 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
     setNotice('已用识别结果覆盖对应字段。');
   }
 
-  // ===== 1.11 自动分题：勾选、合并、分条保存 =====
+  // ===== 1.11 自动分题：勾选 → 逐题核对修改 → 分条保存 =====
   function toggleSplitIndex(index) {
     setSplitState((prev) => {
       if (!prev) return prev;
@@ -476,7 +479,58 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
     return { subject, knowledge };
   }
 
-  async function saveSplitSelection() {
+  function resetEntryState() {
+    setForm(initForm(null));
+    setErrors({});
+    setTagInput('');
+    setImagePreview('');
+    setImageInfo(null);
+    setOcrState({ ...BLANK_OCR });
+    setAnswerImagePreview('');
+    setAnswerBusy(false);
+    setAnswerStatus('');
+    setQuestionMode('ai');
+    setAnswerMode('ai');
+    setSplitState(null);
+    setSplitImages([]);
+    setSplitReview(null);
+    setSplitBusy(false);
+    setSplitProgress('');
+  }
+
+  // 把某道待核对题载入完整表单（步骤 01–04 全部可编辑）
+  function loadReviewForm(item) {
+    setForm({ ...blankForm, ...item.form, tags: [...((item.form && item.form.tags) || [])] });
+    setErrors({});
+    setTagInput('');
+    setImagePreview(item.image || '');
+    setImageInfo(null);
+    setAnswerImagePreview(item.answerImage || '');
+    setAnswerStatus('');
+    setOcrState({ ...BLANK_OCR });
+  }
+
+  // 把当前表单（含尚未保存的修改）写回核对队列
+  function snapshotReviewItems(review = splitReview) {
+    if (!review) return [];
+    return review.items.map((item, idx) => {
+      if (idx !== review.cursor) return item;
+      return {
+        ...item,
+        form: { ...form, tags: [...(form.tags || [])] },
+        image: imagePreview || '',
+        answerImage: answerImagePreview || '',
+      };
+    });
+  }
+
+  function scrollEntryTop() {
+    const body = document.querySelector('.entry-modal .modal__body');
+    if (body) body.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  // 勾选 → 逐题核对：只裁剪原图并建立草稿队列，此时还不保存任何错题
+  async function startSplitReview() {
     if (!splitState || splitBusy) return;
     const picked = splitState.selected.filter((index) => splitState.blocks[index]);
     if (!picked.length) {
@@ -484,14 +538,14 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
       return;
     }
     setSplitBusy(true);
-    let saved = 0;
+    setSplitProgress('正在准备题目…');
     try {
       const images = {};
       let fallbackImage = '';
       for (let k = 0; k < picked.length; k += 1) {
         const index = picked[k];
         const block = splitState.blocks[index];
-        setSplitProgress(`正在整理题目图片 ${k + 1}/${picked.length}`);
+        setSplitProgress(`正在裁剪第 ${k + 1}/${picked.length} 题原图…`);
         if (block.bbox) {
           try {
             const cropped = await cropImageRegion(imagePreview, block.bbox, { padding: 0.02, maxSize: 1400, quality: 0.86 });
@@ -506,60 +560,192 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
         if (!fallbackImage) fallbackImage = await compressImage(imagePreview);
         images[index] = fallbackImage;
       }
-      for (let k = 0; k < picked.length; k += 1) {
-        const index = picked[k];
-        const block = splitState.blocks[index];
+      const selection = {
+        blocks: splitState.blocks,
+        preamble: splitState.preamble,
+        selected: picked,
+        groupId: splitState.groupId,
+      };
+      const now = new Date().toISOString();
+      const items = picked.map((blockIndex) => {
+        const block = splitState.blocks[blockIndex];
         const target = splitTarget(block);
-        setSplitProgress(`正在保存 ${k + 1}/${picked.length}`);
-        const now = new Date().toISOString();
-        await onSave?.(
-          {
+        return {
+          blockIndex,
+          originNumber: block.number,
+          draftId: uid('q'),
+          createdAt: now,
+          status: 'pending',
+          image: images[blockIndex] || '',
+          answerImage: '',
+          form: {
             ...blankForm,
-            id: uid('q'),
             subject: target.subject,
             knowledge: target.knowledge,
-            stem: block.stem.trim(),
-            answer: (block.answer || '').trim(),
-            myAnswer: (block.myAnswer || '').trim(),
-            analysis: (block.analysis || '').trim(),
-            wrongReason: (block.wrongReason || '').trim(),
+            stem: block.stem,
+            answer: block.answer || '',
+            myAnswer: block.myAnswer || '',
+            analysis: block.analysis || '',
+            wrongReason: block.wrongReason || '',
             mistakeType: block.mistakeType || '概念不清',
             difficulty: 3,
             stars: 3,
             tags: [],
             source: form.source.trim(),
-            image: images[index] || '',
+            image: '',
             analysisImage: '',
-            createdAt: now,
-            updatedAt: now,
-            reviewRecords: [],
-            reviewCount: 0,
-            lastReviewedAt: '',
-            mastery: 'new',
-            favorite: false,
-            aiExplanation: '',
-            aiSimilar: '',
-            splitFrom: { groupId: splitState.groupId, index, total: splitState.blocks.length, number: block.number },
           },
-          { silent: true },
-        );
-        saved += 1;
-      }
-      onToast?.({ type: 'success', message: `已分条录入 ${saved} 道题` });
+        };
+      });
+      const review = {
+        groupId: splitState.groupId,
+        totalBlocks: splitState.blocks.length,
+        items,
+        cursor: 0,
+        selection,
+        originalImage: imagePreview,
+        originalImageInfo: imageInfo,
+        originalOcrState: { ...ocrState },
+        originalSource: form.source,
+      };
+      setSplitReview(review);
+      loadReviewForm(items[0]);
       setSplitState(null);
       setSplitImages([]);
-      setForm(initForm(null));
-      setImagePreview('');
-      setImageInfo(null);
       setOcrState({ ...BLANK_OCR });
-      setAnswerImagePreview('');
-      setAnswerStatus('');
-      setNotice(`已分条录入 ${saved} 道题，可继续录入下一张。`);
+      setNotice('');
     } catch (error) {
-      setNotice(saved > 0 ? `已保存 ${saved} 道，第 ${saved + 1} 道保存失败：${error.message || '请重试'}` : error.message || '分条录入失败，请重试。');
+      setNotice(error.message || '整理题目失败，请重试。');
     } finally {
       setSplitBusy(false);
       setSplitProgress('');
+    }
+  }
+
+  function goToReviewItem(targetIndex) {
+    if (!splitReview || splitBusy || saving) return;
+    if (targetIndex < 0 || targetIndex >= splitReview.items.length) return;
+    const items = snapshotReviewItems();
+    setSplitReview({ ...splitReview, items, cursor: targetIndex });
+    loadReviewForm(items[targetIndex]);
+    scrollEntryTop();
+  }
+
+  function exitSplitReview() {
+    if (!splitReview || splitBusy || saving) return;
+    const savedCount = splitReview.items.filter((item) => item.status === 'saved').length;
+    const selection = splitReview.selection;
+    if (savedCount > 0) {
+      resetEntryState();
+      setNotice(`分条录入已结束：已保存 ${savedCount} 道题，其余 ${selection.selected.length - savedCount} 道未录入。`);
+      onToast?.({ type: 'success', message: `已分条录入 ${savedCount} 道题` });
+      return;
+    }
+    // 一题都没保存：回到勾选面板，保留原始整图与识别文本
+    setSplitReview(null);
+    setForm({ ...initForm(null), source: splitReview.originalSource || '' });
+    setErrors({});
+    setTagInput('');
+    setImagePreview(splitReview.originalImage || '');
+    setImageInfo(splitReview.originalImageInfo || null);
+    setOcrState(splitReview.originalOcrState ? { ...splitReview.originalOcrState } : { ...BLANK_OCR });
+    setAnswerImagePreview('');
+    setAnswerStatus('');
+    setSplitState({ ...selection });
+    setSplitImages([]);
+    setNotice('已返回勾选题目（尚未保存任何题目）。');
+  }
+
+  // 分条核对中点右上角关闭/遮罩/Esc：不要直接丢草稿，按「返回勾选 / 退出分条」处理
+  function handleRequestClose() {
+    if (splitReview) {
+      exitSplitReview();
+      return;
+    }
+    onClose?.();
+  }
+
+  // 保存当前这一题（含用户的所有修改），然后自动载入下一道未保存的题
+  async function saveReviewCurrent() {
+    if (!splitReview || splitBusy || saving) return;
+    if (!validate()) {
+      setNotice('请先修正标红字段（学科、知识点和题干为必填）。');
+      scrollEntryTop();
+      return;
+    }
+    setSaving(true);
+    setSplitBusy(true);
+    try {
+      const current = splitReview.items[splitReview.cursor];
+      let storedImage = '';
+      if (imagePreview) {
+        storedImage = imagePreview === current.image ? current.image : await compressImage(imagePreview);
+      }
+      let storedAnalysisImage = '';
+      if (answerImagePreview) {
+        storedAnalysisImage = answerImagePreview === current.answerImage ? current.answerImage : await compressImage(answerImagePreview);
+      }
+      const now = new Date().toISOString();
+      const payload = {
+        ...form,
+        id: current.draftId,
+        stem: form.stem.trim(),
+        answer: form.answer.trim(),
+        myAnswer: form.myAnswer?.trim() || '',
+        analysis: form.analysis.trim(),
+        wrongReason: form.wrongReason.trim(),
+        source: form.source.trim(),
+        tags: form.tags,
+        image: storedImage,
+        analysisImage: storedAnalysisImage,
+        createdAt: current.createdAt || now,
+        updatedAt: now,
+        reviewRecords: [],
+        reviewCount: 0,
+        lastReviewedAt: '',
+        mastery: 'new',
+        favorite: false,
+        aiExplanation: '',
+        aiSimilar: '',
+        splitFrom: {
+          groupId: splitReview.groupId,
+          index: current.blockIndex,
+          total: splitReview.totalBlocks,
+          number: current.originNumber,
+        },
+      };
+      await onSave?.(payload, { silent: true });
+      const savedItems = splitReview.items.map((item, idx) =>
+        idx === splitReview.cursor
+          ? {
+              ...item,
+              form: { ...form, tags: [...(form.tags || [])] },
+              image: storedImage,
+              answerImage: storedAnalysisImage,
+              status: 'saved',
+            }
+          : item,
+      );
+      const savedCount = savedItems.filter((item) => item.status === 'saved').length;
+      let nextIndex = savedItems.findIndex((item, idx) => idx > splitReview.cursor && item.status !== 'saved');
+      if (nextIndex === -1) nextIndex = savedItems.findIndex((item) => item.status !== 'saved');
+      if (nextIndex !== -1) {
+        setSplitReview({ ...splitReview, items: savedItems, cursor: nextIndex });
+        loadReviewForm(savedItems[nextIndex]);
+        scrollEntryTop();
+        onToast?.({ type: 'success', message: `已保存第 ${current.originNumber} 题（${savedCount}/${savedItems.length}）` });
+        setNotice('');
+      } else {
+        const total = savedItems.length;
+        resetEntryState();
+        setNotice(`已分条录入 ${total} 道题，可继续录入下一张。`);
+        onToast?.({ type: 'success', message: `已分条录入 ${total} 道题` });
+      }
+    } catch (error) {
+      setNotice(error.message || '保存失败，请重试。');
+    } finally {
+      setSaving(false);
+      setSplitBusy(false);
     }
   }
 
@@ -592,13 +778,14 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
     if (!validate()) return;
     setSaving(true);
     try {
-      let storedImage = form.image || '';
-      if (imagePreview && imagePreview !== form.image) {
-        storedImage = await compressImage(imagePreview);
+      // 1.11：以当前预览为准——移除图片后保存要真正清空，而不是保留旧图
+      let storedImage = '';
+      if (imagePreview) {
+        storedImage = imagePreview === form.image ? form.image : await compressImage(imagePreview);
       }
-      let storedAnalysisImage = form.analysisImage || '';
-      if (answerImagePreview && answerImagePreview !== form.analysisImage) {
-        storedAnalysisImage = await compressImage(answerImagePreview);
+      let storedAnalysisImage = '';
+      if (answerImagePreview) {
+        storedAnalysisImage = answerImagePreview === form.analysisImage ? form.analysisImage : await compressImage(answerImagePreview);
       }
       const payload = {
         ...form,
@@ -647,35 +834,109 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
     if (file) handleFile(file);
   }
 
+  const reviewItems = splitReview?.items || [];
+  const reviewCurrent = splitReview ? reviewItems[splitReview.cursor] || null : null;
+  const reviewSavedCount = reviewItems.filter((item) => item.status === 'saved').length;
+  const reviewCurrentSaved = reviewCurrent?.status === 'saved';
+  const reviewHasLaterPending = Boolean(splitReview) && reviewItems.some((item, idx) => idx > splitReview.cursor && item.status !== 'saved');
+  const reviewNextLabel = !splitReview
+    ? '保存错题'
+    : reviewCurrentSaved
+      ? '保存修改'
+      : reviewHasLaterPending
+        ? '保存，下一题'
+        : '保存并完成';
+  const reviewExitLabel = reviewSavedCount > 0 ? '退出分条' : '返回勾选';
+
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={handleRequestClose}
       title={initial ? '编辑错题' : '录入错题'}
-      subtitle={initial ? '修改后会实时更新薄弱点分析' : '拍照识别或手动录入，30 秒内建档'}
+      subtitle={
+        initial
+          ? '修改后会实时更新薄弱点分析'
+          : splitReview
+            ? '分条录入：逐题核对并修改，确认后保存并进入下一题'
+            : '拍照识别或手动录入，30 秒内建档'
+      }
       size="xl"
       className="entry-modal"
       footer={
-        <>
-          <span className="entry-footer-note">
-            <Icon name="shield" size={14} />
-            数据仅保存在本机浏览器
-          </span>
-          <div className="entry-footer-actions">
-            <Button variant="ghost" onClick={onClose}>取消</Button>
-            {!initial && (
-              <Button variant="secondary" onClick={() => handleSave(true)} disabled={saving}>
-                保存并继续
+        splitReview ? (
+          <>
+            <span className="entry-footer-note">
+              <Icon name="shield" size={14} />
+              第 {splitReview.cursor + 1} / {reviewItems.length} 题 · 已保存 {reviewSavedCount} 题 · 仅保存在本机
+            </span>
+            <div className="entry-footer-actions">
+              <Button variant="ghost" onClick={exitSplitReview} disabled={splitBusy || saving}>
+                {reviewExitLabel}
               </Button>
-            )}
-            <Button icon="check" onClick={() => handleSave(false)} loading={saving}>
-              {initial ? '保存修改' : '保存错题'}
-            </Button>
-          </div>
-        </>
+              {splitReview.cursor > 0 && (
+                <Button variant="secondary" icon="arrowLeft" onClick={() => goToReviewItem(splitReview.cursor - 1)} disabled={splitBusy || saving}>
+                  上一题
+                </Button>
+              )}
+              <Button icon="check" onClick={saveReviewCurrent} loading={splitBusy || saving}>
+                {reviewNextLabel}
+              </Button>
+            </div>
+          </>
+        ) : (
+          <>
+            <span className="entry-footer-note">
+              <Icon name="shield" size={14} />
+              数据仅保存在本机浏览器
+            </span>
+            <div className="entry-footer-actions">
+              <Button variant="ghost" onClick={onClose}>取消</Button>
+              {!initial && (
+                <Button variant="secondary" onClick={() => handleSave(true)} disabled={saving}>
+                  保存并继续
+                </Button>
+              )}
+              <Button icon="check" onClick={() => handleSave(false)} loading={saving}>
+                {initial ? '保存修改' : '保存错题'}
+              </Button>
+            </div>
+          </>
+        )
       }
     >
       <div className="entry-form">
+        {splitReview && reviewCurrent && (
+          <div className="split-review-bar">
+            <div className="split-review-bar__head">
+              <span className="split-review-bar__badge"><Icon name="scissors" size={14} /> 分条录入</span>
+              <strong>
+                {reviewCurrentSaved ? '已保存' : '正在核对'} · 第 {splitReview.cursor + 1} / {reviewItems.length} 题（原第 {reviewCurrent.originNumber} 题）
+              </strong>
+              <span className="split-review-bar__meta">已保存 {reviewSavedCount} / {reviewItems.length} 题</span>
+              <button type="button" className="split-review-bar__back" onClick={exitSplitReview} disabled={splitBusy || saving}>
+                {reviewExitLabel}
+              </button>
+            </div>
+            <div className="split-review-bar__queue">
+              {reviewItems.map((item, idx) => (
+                <button
+                  key={item.draftId}
+                  type="button"
+                  className={`split-chip ${idx === splitReview.cursor ? 'is-current' : ''} ${item.status === 'saved' ? 'is-saved' : ''}`}
+                  onClick={() => goToReviewItem(idx)}
+                  disabled={splitBusy || saving}
+                  title={item.status === 'saved' ? '已保存，点击可回来修改' : '点击切换到此题'}
+                >
+                  <span>{item.status === 'saved' ? <Icon name="check" size={11} /> : item.originNumber}</span>
+                  第 {item.originNumber} 题
+                </button>
+              ))}
+            </div>
+            <p className="split-review-bar__hint">
+              下面所有字段都可以修改（题干、答案、解析、错因、难度、星级、错因类型、标签、原图）；确认后点右下角「{reviewNextLabel}」。LaTeX 公式已转为可读符号，原图已按题目裁剪。
+            </p>
+          </div>
+        )}
         <div className="entry-section">
           <div className="entry-section__head">
             <span className="step-no">01</span>
@@ -870,7 +1131,7 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
                       </div>
                       <p>
                         {splitState
-                          ? `识别到 ${splitState.blocks.length} 道题：请在下方勾选要录入的题目后分条录入。`
+                          ? `识别到 ${splitState.blocks.length} 道题：请在下方勾选要录入的题目，下一步逐题核对修改后再保存。`
                           : ocrState.engine === 'local'
                             ? '已按“答案 / 解析 / 错因”标题自动拆分，填入下方空白字段。'
                             : '已按标题拆分并填入下方空白字段，公式请再核对一遍。'}
@@ -972,18 +1233,20 @@ export default function EntryModal({ open, initial, onClose, onSave, ai, onOpenS
               </ul>
               <div className="split-panel__actions">
                 <Button
-                  icon="check"
-                  onClick={saveSplitSelection}
+                  icon="arrowRight"
+                  onClick={startSplitReview}
                   loading={splitBusy}
                   disabled={!splitState.selected.length || splitBusy}
                 >
-                  分条录入所选（{splitState.selected.length}）
+                  核对并录入所选（{splitState.selected.length}）
                 </Button>
                 <Button variant="secondary" onClick={applyMergedToForm} disabled={splitBusy}>
                   合并为一道题
                 </Button>
                 <span className="split-panel__hint">
-                  {splitBusy && splitProgress ? splitProgress : '每题独立保存；有版面定位时按题目区域裁剪原图，可在错题库继续编辑。'}
+                  {splitBusy && splitProgress
+                    ? splitProgress
+                    : '下一步会逐题载入下方表单（步骤 01–04 全部可改），改完一题保存一题；LaTeX 公式已转为可读符号。'}
                 </span>
               </div>
             </div>

@@ -485,6 +485,7 @@ assert.equal(compareVersions('1.0.5', '1.0.4'), 1);
 assert.equal(compareVersions('1.0.10', '1.0.9'), 1, '版本号应按数字比较');
 assert.equal(compareVersions('1.11', '1.0.10'), 1, '两段版本号 1.11 应大于 1.0.10');
 assert.equal(compareVersions('1.11', '1.11.0'), 0, '1.11 与 1.11.0 等价');
+assert.equal(compareVersions('1.12', '1.11'), 1, '1.12 应大于 1.11');
 assert.equal(compareVersions('v1.0.5', '1.0.5'), 0);
 assert.equal(isNewerVersion('1.0.6', '1.0.5'), true);
 assert.equal(isNewerVersion('1.0.5', '1.0.5'), false);
@@ -492,7 +493,7 @@ assert.equal(isNewerVersion('1.0.5', '1.0.5'), false);
 const feedRaw = JSON.parse(fs.readFileSync(new URL('../updates.json', import.meta.url), 'utf8'));
 const feed = parseUpdateFeed(feedRaw);
 assert.equal(feed.latest, APP_VERSION, 'updates.json 的 latest 应与 APP_VERSION 一致');
-assert.equal(feed.latest, '1.11');
+assert.equal(feed.latest, '1.12');
 assert.ok(feed.notes.length >= 3, '更新说明应至少 3 条');
 assert.ok(feed.downloads.macos && feed.downloads.macosZip && feed.downloads.windows && feed.downloads.android, '应包含三端下载地址');
 assert.deepEqual(UPDATE_FEED_URLS, ['http://221.204.237.61/updates.json'], '更新源应只使用自建服务器');
@@ -501,7 +502,7 @@ assert.equal(UPDATE_FOCUS_GAP, 5 * 60 * 1000, '切回前台超过 5 分钟重新
 assert.equal(RELEASES_PAGE, 'http://221.204.237.61/releases/latest/');
 for (const key of ['macos', 'macosZip', 'windows', 'android']) {
   assert.ok(feed.downloads[key].startsWith('http://221.204.237.61/releases/latest/'), `${key} 下载地址应指向自建服务器`);
-  assert.ok(feed.downloads[key].includes('1.11'), `${key} 下载地址应包含版本号`);
+  assert.ok(feed.downloads[key].includes('1.12'), `${key} 下载地址应包含版本号`);
 }
 
 // 1.0.6 应用内更新：平台选择与按钮文案
@@ -524,13 +525,13 @@ const envNode = detectUpdateEnvironment(null);
 assert.equal(envNode.desktop, false, '无桌面桥接时不能自动更新');
 assert.equal(envNode.android, false, '无 Android 桥接时不能自动更新');
 
-const notices = filterActiveNotices(feed.notices, { seen: [], version: '1.11', now: Date.parse('2026-12-25T00:00:00Z') });
-assert.equal(notices.length, 1, '1.11 用户应看到一次升级公告');
-assert.equal(notices[0].id, 'v1.11-upgrade', '1.11 公告应为更新公告');
-assert.equal(filterActiveNotices(feed.notices, { seen: ['v1.11-upgrade'], version: '1.11', now: Date.parse('2026-12-25T00:00:00Z') }).length, 0, '读过的公告不应重复推送');
-assert.equal(filterActiveNotices(feed.notices, { seen: [], version: '1.11', now: Date.parse('2027-07-01T00:00:00Z') }).length, 0, '过期公告不应推送');
+const notices = filterActiveNotices(feed.notices, { seen: [], version: '1.12', now: Date.parse('2026-12-25T00:00:00Z') });
+assert.equal(notices.length, 1, '1.12 用户应看到一次升级公告');
+assert.equal(notices[0].id, 'v1.12-upgrade', '1.12 公告应为更新公告');
+assert.equal(filterActiveNotices(feed.notices, { seen: ['v1.12-upgrade'], version: '1.12', now: Date.parse('2026-12-25T00:00:00Z') }).length, 0, '读过的公告不应重复推送');
+assert.equal(filterActiveNotices(feed.notices, { seen: [], version: '1.12', now: Date.parse('2027-07-01T00:00:00Z') }).length, 0, '过期公告不应推送');
+assert.equal(filterActiveNotices(feed.notices, { seen: [], version: '1.11', now: Date.parse('2026-12-25T00:00:00Z') }).length, 0, '低于 minVersion 不推送');
 assert.equal(filterActiveNotices(feed.notices, { seen: [], version: '1.0.10', now: Date.parse('2026-12-25T00:00:00Z') }).length, 0, '低于 minVersion 不推送');
-assert.equal(filterActiveNotices(feed.notices, { seen: [], version: '1.0.9', now: Date.parse('2026-12-25T00:00:00Z') }).length, 0, '低于 minVersion 不推送');
 
 // ===== 1.0.7：降本改造（默认关闭思考、缓存复用、通知去重） =====
 assert.equal(normalizeThinkingLevel(undefined), 'off', '未设置时思考强度应回落为关闭');
@@ -544,13 +545,13 @@ assert.deepEqual(
   { thinking: { type: 'disabled' } },
   '默认配置应发送关闭思考',
 );
-assert.ok(feed.notes[0].includes('自动分题'), '1.11 更新说明首条应说明自动分题');
-assert.ok(feed.notes.some((note) => note.includes('模型中心')), '更新说明应说明模型中心数据收集');
+assert.ok(feed.notes[0].includes('分条录入'), '1.12 更新说明首条应说明分条录入改为逐题核对修改');
+assert.ok(feed.notes.some((note) => note.includes('LaTeX')), '更新说明应说明 LaTeX 转换修复');
 assert.ok(feed.notes.some((note) => note.includes('识图')), '更新说明应说明旧版本识图停用');
 assert.ok(feed.notes.some((note) => note.includes('缓存')), '更新说明应保留 AI 结果缓存说明');
 
 // ===== 1.0.10：体验 Key 按「文本框与内置 Key 完全一致」判定（含历史 Key）+ 识图服务版本门槛 =====
-assert.equal(APP_VERSION, '1.11', 'APP_VERSION 应为 1.11');
+assert.equal(APP_VERSION, '1.12', 'APP_VERSION 应为 1.12');
 assert.equal(isTestApiKey(TEST_AI_KEYS.main.apiKey), true, '内置 DeepSeek 体验 Key 应被识别为体验 Key');
 assert.equal(isTestApiKey('sk-user-own-key'), false, '用户自己的 Key 不是体验 Key');
 assert.equal(isTestApiKey(''), false, '空 Key 不是体验 Key');
@@ -574,7 +575,7 @@ assert.equal(ocrHeaders[GLMOCR_VERSION_HEADER], APP_VERSION, 'GLM-OCR 请求必�
 assert.equal(ocrHeaders.Authorization, 'Bearer tok', 'GLM-OCR 请求应携带 Bearer Token');
 assert.equal(ocrHeaders['X-Shiyi-Target'], 'http://example.test/glmocr/parse', '代理请求应透传目标地址');
 assert.equal(glmOcrRequestHeaders('tok')['X-Shiyi-Target'], undefined, '直连请求不应带代理目标头');
-assert.equal(glmOcrRequestHeaders('tok')[GLMOCR_VERSION_HEADER], '1.11', '版本头应为 1.11');
+assert.equal(glmOcrRequestHeaders('tok')[GLMOCR_VERSION_HEADER], '1.12', '版本头应为 1.12');
 
 const mockStore = new Map();
 const mockStorage = {
@@ -946,7 +947,7 @@ assert.equal(SPLIT.blocks.length, 3, '应拆成 3 个题目块');
 assert.deepEqual(SPLIT.blocks.map((block) => block.number), [1, 2, 3], '题号应依次为 1/2/3');
 assert.equal(SPLIT.preamble.includes('周测'), true, '卷头/大题标题应归入 preamble');
 assert.ok(SPLIT.blocks[0].stem.startsWith('已知函数'), '题干不应保留题号前缀');
-assert.ok(SPLIT.blocks[1].stem.includes('a_{n+1}=2a_n+1'), '题干应保留后续行');
+assert.ok(SPLIT.blocks[1].stem.includes('aₙ₊₁=2aₙ+1'), '题干应保留后续行，并把 LaTeX 下标转为可读符号');
 assert.ok(SPLIT.blocks[0].stem.includes('A. -1'), '选项行应留在同一题内');
 assert.ok(SPLIT.blocks.every((block) => block.subject === 'math' || block.subject === ''), '应限定在当前所选学科内匹配，不能自动跳到其他学科');
 assert.ok(SPLIT.blocks.some((block) => block.subject === 'math' && block.knowledge), '匹配到数学学科时应同时给出知识点');
@@ -986,6 +987,16 @@ assert.ok(SPLIT_LAYOUT_RESULT.blocks[1].analysis.includes('由题意得'), '解�
 assert.equal(SPLIT_LAYOUT_RESULT.blocks[1].knowledge, 'math-sequence', '第二题应自动匹配到数列知识点');
 assert.equal(normalizeLayoutBlocks([[{ index: 1, content: 'x', bbox_2d: [0, 0, 500, 500] }, { index: 0, content: 'y', bbox_2d: [0, 0, 100, 100] }]])[0].content, 'y', '版面块应按 index 排序');
 assert.equal(normalizeLayoutBlocks([{ content: 'flat', bbox_2d: [0, 0, 100, 100] }]).length, 1, '支持扁平版面块数组');
+const SPLIT_LATEX_LAYOUT = [[
+  { index: 0, content: '1. 已知 $f(x)=\\frac{x^2-1}{x+1}$，求 $f\'(x)$。', bbox_2d: [20, 100, 900, 200] },
+  { index: 1, content: '2. 解方程 \\(x^2-3x+2=0\\)，并求 $\\sum_{i=1}^{n} a_i$。', bbox_2d: [20, 300, 900, 400] },
+]];
+const SPLIT_LATEX = splitMultiQuestion({ text: '', layout: SPLIT_LATEX_LAYOUT });
+assert.ok(SPLIT_LATEX.blocks[0].stem.includes('f(x)=(x²-1)/(x+1)'), '版面块里的分式 LaTeX 应转为可读符号');
+assert.ok(SPLIT_LATEX.blocks[0].stem.includes("f'(x)") && !SPLIT_LATEX.blocks[0].stem.includes('$'), '版面块里的行内公式不应残留 $');
+assert.ok(SPLIT_LATEX.blocks[1].stem.includes('x²-3x+2=0') && SPLIT_LATEX.blocks[1].stem.includes('∑ᵢ₌₁ⁿ aᵢ'), '版面块里的 \\(…\\) 与求和公式应转换');
+const SPLIT_TEXT_LATEX = splitMultiQuestion({ text: '1. 求 $\\sqrt{a^2+b^2}$ 的值。\n2. 解 $x^2-1=0$。' });
+assert.ok(SPLIT_TEXT_LATEX.blocks[0].stem.includes('√(a²+b²)'), '纯文本路径也应转换 LaTeX');
 const PIXEL_LAYOUT = [[{ index: 0, content: '1. 题目一', bbox_2d: [400, 800, 3200, 1600] }, { index: 1, content: '2. 题目二', bbox_2d: [400, 2000, 3200, 3600] }]];
 const PIXEL_SPLIT = splitMultiQuestion({ text: '', layout: PIXEL_LAYOUT, imageSize: { width: 4000, height: 4000 } });
 assert.deepEqual(PIXEL_SPLIT.blocks[0].bbox, [100, 200, 800, 400], '像素坐标应换算成 0–1000 归一化坐标');
@@ -1011,7 +1022,7 @@ const EXPORT_JSON = buildModelingExport({
   appVersion: APP_VERSION,
   now: new Date('2026-12-25T00:00:00.000Z'),
 });
-assert.equal(EXPORT_JSON.appVersion, '1.11', '导出 JSON 应带应用版本');
+assert.equal(EXPORT_JSON.appVersion, '1.12', '导出 JSON 应带应用版本');
 assert.equal(EXPORT_JSON.modelingVersion, 'shiyi-modeling-v1.11', '导出 JSON 应带模型版本');
 assert.equal(EXPORT_JSON.calibration.summary.n, 3, '导出 JSON 校准摘要应含 3 条带预测样本');
 assert.equal(EXPORT_JSON.calibration.reviewLog.length, 4, '导出 JSON 应包含完整复盘日志');

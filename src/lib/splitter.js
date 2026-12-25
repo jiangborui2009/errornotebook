@@ -2,6 +2,7 @@
 // 输入：OCR 纯文本 + （可选）GLM-OCR 版面块 json_result（含 0–1000 归一化 bbox_2d）。
 // 输出：题目块（题干/答案/解析/错因、自动归类、bbox、题号），无 DOM 依赖，便于单测。
 import { cleanGlmOcrMarkdown } from './glmocr.js';
+import { latexToText } from './latex.js';
 import { parseOCRText } from './ocr.js';
 import { KNOWLEDGE, classifyQuestion } from '../data/taxonomy.js';
 
@@ -118,7 +119,9 @@ function buildLineEntries(text, layout, imageSize) {
   const entries = [];
   if (blocks.length) {
     blocks.forEach((block, blockIndex) => {
-      const content = cleanGlmOcrMarkdown(block.content).trim();
+      // 1.11 修复：GLM-OCR 版面块里的公式（$…$、\(…\)、\frac 等）也要先转成可读符号，
+      // 否则分出来的题干会残留 LaTeX（markdown_result 路径已在 applyRecognition 里转过一次）。
+      const content = latexToText(cleanGlmOcrMarkdown(block.content)).trim();
       if (!content) return;
       content.split('\n').forEach((line) => {
         entries.push({
@@ -131,7 +134,8 @@ function buildLineEntries(text, layout, imageSize) {
     });
     if (entries.some((entry) => entry.text)) return entries;
   }
-  return String(text || '')
+  // 纯文本兜底：同样做一次 LaTeX 转换（已转换过的文本再转一次保持不变）
+  return latexToText(String(text || ''))
     .replace(/\r/g, '')
     .split('\n')
     .map((line) => ({ text: cleanSplitLine(line), raw: line, bbox: null, blockIndex: -1 }));
