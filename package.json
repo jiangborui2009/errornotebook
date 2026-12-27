@@ -1,7 +1,7 @@
 {
   "name": "shiyi-wrongbook",
   "private": true,
-  "version": "1.13-beta",
+  "version": "1.13",
   "description": "拾遗 · 高三全科错题本",
   "type": "module",
   "scripts": {

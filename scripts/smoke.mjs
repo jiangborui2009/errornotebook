@@ -478,6 +478,7 @@ assert.equal(compareVersions('1.0.10', '1.0.9'), 1, '版本号应按数字比较
 assert.equal(compareVersions('1.11', '1.0.10'), 1, '两段版本号 1.11 应大于 1.0.10');
 assert.equal(compareVersions('1.11', '1.11.0'), 0, '1.11 与 1.11.0 等价');
 assert.equal(compareVersions('1.12', '1.11'), 1, '1.12 应大于 1.11');
+assert.equal(compareVersions('1.13', '1.12'), 1, '1.13 应大于 1.12');
 assert.equal(compareVersions('1.13-beta', '1.12'), 1, '测试版 1.13-beta 应大于 1.12');
 assert.equal(compareVersions('1.12', '1.13-beta'), -1, '1.12 不应大于测试版 1.13-beta');
 assert.equal(compareVersions('v1.0.5', '1.0.5'), 0);
@@ -494,7 +495,7 @@ if (String(APP_VERSION).includes('-')) {
 } else {
   assert.equal(feed.latest, APP_VERSION, '正式版 updates.json 的 latest 应与 APP_VERSION 一致');
 }
-assert.equal(feed.latest, '1.12');
+assert.equal(feed.latest, '1.13', 'updates.json 的 latest 应为 1.13');
 assert.ok(feed.notes.length >= 3, '更新说明应至少 3 条');
 assert.ok(feed.downloads.macos && feed.downloads.macosZip && feed.downloads.windows && feed.downloads.android, '应包含三端下载地址');
 assert.deepEqual(UPDATE_FEED_URLS, ['http://221.204.237.61/updates.json'], '更新源应只使用自建服务器');
@@ -503,7 +504,7 @@ assert.equal(UPDATE_FOCUS_GAP, 5 * 60 * 1000, '切回前台超过 5 分钟重新
 assert.equal(RELEASES_PAGE, 'http://221.204.237.61/releases/latest/');
 for (const key of ['macos', 'macosZip', 'windows', 'android']) {
   assert.ok(feed.downloads[key].startsWith('http://221.204.237.61/releases/latest/'), `${key} 下载地址应指向自建服务器`);
-  assert.ok(feed.downloads[key].includes('1.12'), `${key} 下载地址应包含版本号`);
+  assert.ok(feed.downloads[key].includes('1.13'), `${key} 下载地址应包含版本号`);
 }
 
 // 1.0.6 应用内更新：平台选择与按钮文案
@@ -526,16 +527,20 @@ const envNode = detectUpdateEnvironment(null);
 assert.equal(envNode.desktop, false, '无桌面桥接时不能自动更新');
 assert.equal(envNode.android, false, '无 Android 桥接时不能自动更新');
 
-const notices = filterActiveNotices(feed.notices, { seen: [], version: '1.12', now: Date.parse('2026-12-25T00:00:00Z') });
-assert.equal(notices.length, 2, '1.12 用户应看到 1.12 公告与关停公共 API 通道公告');
-assert.equal(notices[0].id, 'v1.12-upgrade', '1.12 公告应为更新公告');
-const publicApiNotice = notices.find((n) => n.id === 'public-api-channel-suspended-2026-12-27');
+const notices12 = filterActiveNotices(feed.notices, { seen: [], version: '1.12', now: Date.parse('2026-12-25T00:00:00Z') });
+assert.equal(notices12.length, 2, '1.12 用户应看到 1.12 公告与关停公共 API 通道公告');
+assert.deepEqual(notices12.map((n) => n.id), ['v1.12-upgrade', 'public-api-channel-suspended-2026-12-27'], '1.12 用户不应看到 1.13 更新公告');
+const publicApiNotice = notices12.find((n) => n.id === 'public-api-channel-suspended-2026-12-27');
 assert.ok(publicApiNotice, '应包含关闭内置公共 API 体验通道的公告');
 assert.equal(publicApiNotice.body.split('\n').length, 6, '关停公告应保留 6 行分段');
 assert.ok(publicApiNotice.body.startsWith('各位同学：') && publicApiNotice.body.endsWith('感谢大家的试用与反馈，我们继续打磨'), '关停公告文案应完整');
+const notices13 = filterActiveNotices(feed.notices, { seen: [], version: '1.13', now: Date.parse('2026-12-27T00:00:00Z') });
+assert.deepEqual(notices13.map((n) => n.id), ['public-api-channel-suspended-2026-12-27', 'v1.13-upgrade'], '1.13 用户应看到关停公告与 1.13 更新公告，不再看到 1.12 旧公告');
+const notice113 = notices13.find((n) => n.id === 'v1.13-upgrade');
+assert.ok(notice113 && notice113.body.includes('API Key') && notice113.body.includes('组卷打印'), '1.13 公告应说明改用个人 Key 与选题优化');
 assert.equal(filterActiveNotices(feed.notices, { seen: ['v1.12-upgrade'], version: '1.12', now: Date.parse('2026-12-25T00:00:00Z') }).length, 1, '看过 1.12 公告后仍应看到关停公告');
 assert.equal(filterActiveNotices(feed.notices, { seen: ['v1.12-upgrade', 'public-api-channel-suspended-2026-12-27'], version: '1.12', now: Date.parse('2026-12-25T00:00:00Z') }).length, 0, '读过的公告不应重复推送');
-const expiredNotices = filterActiveNotices(feed.notices, { seen: [], version: '1.12', now: Date.parse('2027-07-01T00:00:00Z') });
+const expiredNotices = filterActiveNotices(feed.notices, { seen: [], version: '1.13', now: Date.parse('2027-07-01T00:00:00Z') });
 assert.equal(expiredNotices.length, 1, '过期公告不应推送，关停公告未过期仍应展示');
 assert.equal(expiredNotices[0].id, 'public-api-channel-suspended-2026-12-27');
 const legacyNotices = filterActiveNotices(feed.notices, { seen: [], version: '1.11', now: Date.parse('2026-12-25T00:00:00Z') });
@@ -557,12 +562,14 @@ assert.deepEqual(
   { thinking: { type: 'disabled' } },
   '默认配置应发送关闭思考',
 );
-assert.ok(feed.notes[0].includes('分条录入'), '1.12 更新说明首条应说明分条录入改为逐题核对修改');
-assert.ok(feed.notes.some((note) => note.includes('LaTeX')), '更新说明应说明 LaTeX 转换修复');
+assert.ok(feed.notes[0].includes('暂时关闭内置公共 API 体验通道'), '1.13 更新说明首条应说明关闭公共 API 体验通道');
+assert.ok(feed.notes.some((note) => note.includes('组卷打印')), '更新说明应说明组卷选题优化');
+assert.ok(feed.notes.some((note) => note.includes('API Key')), '更新说明应说明改用个人 API Key');
 assert.ok(feed.notes.some((note) => note.includes('识图')), '更新说明应说明旧版本识图停用');
 assert.ok(feed.notes.some((note) => note.includes('缓存')), '更新说明应保留 AI 结果缓存说明');
 
 // ===== 1.13：内置体验 Key 已删除；旧设置里的内置 Key 用指纹迁移清理；自己的 Key 保留 =====
+assert.equal(APP_VERSION, '1.13', 'APP_VERSION 应为 1.13');
 assert.equal(APP_VERSION, PKG_VERSION, 'APP_VERSION 应与 package.json 一致');
 assert.equal(keyFingerprint('abc'), keyFingerprint(' abc '), 'Key 指纹应忽略首尾空白');
 assert.equal(keyFingerprint(''), '', '空值指纹应为空');
