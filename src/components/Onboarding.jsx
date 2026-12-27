@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Icon from './Icon.jsx';
 import { Button, Field } from './ui.jsx';
-import { AI_PROVIDERS, TEST_AI_KEYS, isTestApiKey, testAIConnection } from '../lib/ai.js';
+import { AI_PROVIDERS, testAIConnection } from '../lib/ai.js';
+import ApiKeyTutorial, { ApiChannelNotice } from './ApiKeyTutorial.jsx';
 import {
   CORE_SUBJECTS,
   DEFAULT_ELECTIVES,
@@ -11,54 +12,6 @@ import {
 } from '../data/taxonomy.js';
 
 const WIZARD_PROVIDER_IDS = ['deepseek', 'zhipu', 'qwen', 'moonshot', 'openai'];
-
-const PROVIDER_GUIDES = {
-  deepseek: {
-    url: 'https://platform.deepseek.com/api_keys',
-    linkLabel: '打开 DeepSeek 开放平台',
-    steps: [
-      '用手机号或邮箱注册并登录 DeepSeek 开放平台',
-      '在左侧进入「API keys」，点击「创建 API key」',
-      '复制生成的 Key（以 sk- 开头），粘贴到下面',
-    ],
-  },
-  zhipu: {
-    url: 'https://open.bigmodel.cn/usercenter/apikeys',
-    linkLabel: '打开智谱开放平台',
-    steps: [
-      '注册并登录智谱开放平台',
-      '进入「API 密钥」页面，点击创建新的 API Key',
-      '复制 Key 粘贴到下面（glm-4-flash 可免费使用）',
-    ],
-  },
-  qwen: {
-    url: 'https://bailian.console.aliyun.com/',
-    linkLabel: '打开阿里云百炼',
-    steps: [
-      '登录阿里云百炼控制台并开通服务',
-      '在「API-KEY」管理页面创建 API Key',
-      '复制 Key 并粘贴到下面',
-    ],
-  },
-  moonshot: {
-    url: 'https://platform.moonshot.cn/console/api-keys',
-    linkLabel: '打开 Moonshot 开放平台',
-    steps: [
-      '注册并登录 Moonshot 开放平台',
-      '进入「API Key 管理」页面，点击新建',
-      '复制生成的 Key 并粘贴到下面',
-    ],
-  },
-  openai: {
-    url: 'https://platform.openai.com/api-keys',
-    linkLabel: '打开 OpenAI Platform',
-    steps: [
-      '登录 OpenAI Platform（需要可访问的网络环境）',
-      '进入 API keys 页面，点击 Create new secret key',
-      '复制生成的 Key 并粘贴到下面',
-    ],
-  },
-};
 
 const WIZARD_PROVIDERS = WIZARD_PROVIDER_IDS
   .map((id) => AI_PROVIDERS.find((p) => p.id === id))
@@ -82,7 +35,6 @@ export default function Onboarding({ open, settings, onSubmit }) {
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState(null);
   const [submitting, setSubmitting] = useState(false);
-  const [testKeyApplied, setTestKeyApplied] = useState(false);
   const [vision, setVision] = useState(() => ({
     visionProvider: settings?.ai?.visionProvider || '',
     visionBaseUrl: settings?.ai?.visionBaseUrl || '',
@@ -101,7 +53,6 @@ export default function Onboarding({ open, settings, onSubmit }) {
     setTesting(false);
     setTestResult(null);
     setSubmitting(false);
-    setTestKeyApplied(false);
     setVision({
       visionProvider: settings?.ai?.visionProvider || '',
       visionBaseUrl: settings?.ai?.visionBaseUrl || '',
@@ -117,11 +68,8 @@ export default function Onboarding({ open, settings, onSubmit }) {
   if (!open) return null;
 
   const provider = WIZARD_PROVIDERS.find((p) => p.id === providerId) || WIZARD_PROVIDERS[0];
-  const guide = PROVIDER_GUIDES[provider?.id] || PROVIDER_GUIDES.deepseek;
   const selectedCount = electives.length;
   const canNext = selectedCount === 3;
-  const usingTestKey = isTestApiKey(apiKey);
-  const testKeyActive = testKeyApplied && usingTestKey;
   const visionConfigured = Boolean(vision.visionApiKey?.trim() && vision.visionModel?.trim());
 
   function toggleElective(id) {
@@ -143,16 +91,6 @@ export default function Onboarding({ open, settings, onSubmit }) {
     setProviderId(id);
     setApiKey('');
     setVision({ visionProvider: '', visionBaseUrl: '', visionModel: '', visionApiKey: '' });
-    setTestKeyApplied(false);
-    setTestResult(null);
-    setShowKey(false);
-  }
-
-  function applyTestKey() {
-    setProviderId(TEST_AI_KEYS.main.provider);
-    setApiKey(TEST_AI_KEYS.main.apiKey);
-    setVision({ ...TEST_AI_KEYS.vision });
-    setTestKeyApplied(true);
     setTestResult(null);
     setShowKey(false);
   }
@@ -308,24 +246,11 @@ export default function Onboarding({ open, settings, onSubmit }) {
         {step === 1 && (
           <div className="onboarding-body onboarding-body--ai">
             <div className="onboarding-intro">
-              <h2>配置 AI Key <span className="onboarding-optional">可选</span></h2>
-              <p>AI 用于薄弱分析、错题精讲、7 天计划和 AI 识图；不配置也能正常使用错题本、组卷打印、复盘、成绩档案等核心功能。</p>
+              <h2>配置自己的 API Key <span className="onboarding-optional">可选</span></h2>
+              <p>AI 用于薄弱分析、错题精讲、7 天计划和 AI 识图。内置公共 API 体验通道已暂时关闭，自 1.13 起需要填入自己的 API Key 才能启用 AI；不配置也能正常使用错题本、组卷打印、复盘、成绩档案等核心功能。</p>
             </div>
 
-            <div className={`testkey-card ${testKeyActive ? 'is-applied' : ''}`}>
-              <div className="testkey-card__body">
-                <strong><Icon name="sparkles" size={15} /> 没有 API Key？点一下用测试 Key 体验</strong>
-                <p>会自动填入 DeepSeek 主模型 Key（deepseek-flash）并打开 AI 开关；识图默认使用自建 GLM-OCR，无需额外 Key。可直接点「测试连接」或「完成并启用 AI」。测试 Key 是公用额度，可能限流或失效，长期使用建议换成自己的 Key。</p>
-              </div>
-              <Button
-                size="sm"
-                variant={testKeyActive ? 'secondary' : 'accent'}
-                icon={testKeyActive ? 'check' : 'key'}
-                onClick={applyTestKey}
-              >
-                {testKeyActive ? '已填入测试 Key' : '使用测试 Key'}
-              </Button>
-            </div>
+            <ApiChannelNotice compact />
 
             <div className="onboarding-ai-grid">
               <div className="onboarding-ai-main">
@@ -345,18 +270,7 @@ export default function Onboarding({ open, settings, onSubmit }) {
                   ))}
                 </div>
 
-                <ol className="onboarding-guide">
-                  {guide.steps.map((text, index) => (
-                    <li key={text}>
-                      <span>{index + 1}</span>
-                      <p>{text}</p>
-                    </li>
-                  ))}
-                </ol>
-                <a className="onboarding-key-link" href={guide.url} target="_blank" rel="noreferrer">
-                  <Icon name="external" size={14} />
-                  {guide.linkLabel}，去获取 API Key
-                </a>
+                <ApiKeyTutorial providerId={providerId} compact />
               </div>
 
               <div className="onboarding-ai-side">
@@ -365,15 +279,13 @@ export default function Onboarding({ open, settings, onSubmit }) {
                     <strong><Icon name="key" size={15} /> 填入 API Key</strong>
                     <span>{provider?.model}</span>
                   </div>
-                  <Field label="API Key" hint={usingTestKey ? '内置体验 Key 不可查看' : '只保存在本机'}>
-                    <div className={`secret-input ${usingTestKey ? 'is-locked' : ''}`}>
+                  <Field label="API Key" hint="只保存在本机">
+                    <div className="secret-input">
                       <input
-                        type={showKey && !usingTestKey ? 'text' : 'password'}
+                        type={showKey ? 'text' : 'password'}
                         value={apiKey}
                         onChange={(e) => {
-                          const next = e.target.value;
-                          setApiKey(next);
-                          if (isTestApiKey(next)) setShowKey(false);
+                          setApiKey(e.target.value);
                           setTestResult(null);
                         }}
                         placeholder="粘贴你的 API Key，如 sk-…"
@@ -382,12 +294,11 @@ export default function Onboarding({ open, settings, onSubmit }) {
                       />
                       <button
                         type="button"
-                        disabled={usingTestKey}
-                        onClick={() => { if (!usingTestKey) setShowKey((v) => !v); }}
-                        aria-label={usingTestKey ? '内置体验 Key 不可查看' : showKey ? '隐藏 Key' : '显示 Key'}
-                        title={usingTestKey ? '内置体验 Key 不可查看；更换为自己的 Key 后即可显示' : showKey ? '隐藏 Key' : '显示 Key'}
+                        onClick={() => setShowKey((v) => !v)}
+                        aria-label={showKey ? '隐藏 Key' : '显示 Key'}
+                        title={showKey ? '隐藏 Key' : '显示 Key'}
                       >
-                        <Icon name={usingTestKey ? 'shield' : showKey ? 'eyeOff' : 'eye'} size={17} />
+                        <Icon name={showKey ? 'eyeOff' : 'eye'} size={17} />
                       </button>
                     </div>
                   </Field>
@@ -395,19 +306,14 @@ export default function Onboarding({ open, settings, onSubmit }) {
                     <span className="onboarding-vision-line__icon"><Icon name="scan" size={15} /></span>
                     <div>
                       <strong>识图模型（默认 GLM-OCR）</strong>
-                      {testKeyActive ? (
-                        <p>
-                          GLM-OCR · 自建服务器
-                          <em>已就绪（无需额外 Key）</em>
-                        </p>
-                      ) : visionConfigured ? (
+                      {visionConfigured ? (
                         <p>
                           智谱 GLM · {vision.visionModel}
                           <em>已填入 Key</em>
                           <code>{maskKey(vision.visionApiKey)}</code>
                         </p>
                       ) : (
-                        <p>默认使用自建 GLM-OCR，无需额外配置；也可以填入智谱 GLM-4V-Flash 作为备用视觉模型。</p>
+                        <p>填入主模型 Key 并启用 AI 后，识图默认使用自建 GLM-OCR，无需另外申请识图 Key；也可以在设置里切换为智谱 GLM-4V-Flash 等 AI 视觉模型。</p>
                       )}
                     </div>
                   </div>
@@ -436,7 +342,7 @@ export default function Onboarding({ open, settings, onSubmit }) {
 
                 <div className="onboarding-vision-tip">
                   <Icon name="sparkles" size={15} />
-                  <p>使用测试 Key 即可直接使用自建 GLM-OCR 识图（无需额外 Key）；也可以到「设置 → AI 大模型接入 → 识图模型」切换为智谱 GLM-4V-Flash 等 AI 视觉模型。</p>
+                  <p>题目、答案、作文与成绩单默认走自建 GLM-OCR 识图，不需要再申请识图 Key；如想改用 AI 视觉模型，可到「设置 → AI 大模型接入 → 识图模型」切换为智谱 GLM-4V-Flash 等，并填入对应服务商的 Key。</p>
                 </div>
               </div>
             </div>

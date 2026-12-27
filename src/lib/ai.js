@@ -31,23 +31,6 @@ export const AI_PROVIDERS = [
   { id: 'custom', name: '自定义 / 本地模型', baseUrl: 'http://localhost:11434/v1', model: 'qwen2.5:7b', visionModel: '' },
 ];
 
-// 内置体验 Key：DeepSeek 主模型（deepseek-flash）+ 智谱 GLM-4V-Flash 备用识图。
-// 属于公用测试额度，可能限流或失效；长期使用建议换成自己的 Key。
-export const TEST_AI_KEYS = {
-  main: {
-    provider: 'deepseek',
-    baseUrl: 'https://api.deepseek.com/v1',
-    model: 'deepseek-flash',
-    apiKey: 'sk-0ec2fbd1333642a9be06c12b499bdda3',
-  },
-  vision: {
-    visionProvider: 'zhipu',
-    visionBaseUrl: 'https://open.bigmodel.cn/api/paas/v4',
-    visionModel: 'glm-4v-flash',
-    visionApiKey: 'd1be899cec58455f802090181149cac7.wLY4i6ZsAIIbZTvo',
-  },
-};
-
 export const THINKING_LEVELS = [
   { id: 'off', name: '关闭（默认，最省 token）', note: '不输出思考过程，速度最快、开销最低' },
   { id: 'low', name: '低', note: '保留少量思考，适合薄弱点分析等复杂任务' },
@@ -67,50 +50,6 @@ export function migrateThinkingLevel(ai = {}) {
   if (ai?.thinkingLevelExplicit === true) return normalizeThinkingLevel(stored);
   if (stored === 'low') return 'off';
   return normalizeThinkingLevel(stored);
-}
-
-// 1.0.10：内置体验 Key 的判定方式改为「文本框内容与所有曾随版本发布过的内置体验 Key 完全一致（trim 后）即锁定」。
-// 更新会保留用户本机保存的 Key：如果用户一直保留的是旧版本内置 Key（例如 1.0.4–1.0.7 的旧 DeepSeek Key），
-// 只对比当前 TEST_AI_KEYS 会把它误判为「自己的 Key」而允许显示；因此把历史内置 Key 一并纳入对比。
-// 以后每次更换内置 Key，请把被替换的旧 Key 追加到 LEGACY_* 列表。
-export const LEGACY_TEST_API_KEYS = [
-  'sk-d6f76d48efaf4358976b79c944f7faff', // 1.0.4–1.0.7 内置 DeepSeek 体验 Key
-];
-export const LEGACY_TEST_VISION_KEYS = [];
-
-export function builtinTestApiKeys() {
-  return [TEST_AI_KEYS.main.apiKey, ...LEGACY_TEST_API_KEYS]
-    .map((item) => String(item || '').trim())
-    .filter(Boolean);
-}
-
-export function builtinTestVisionKeys() {
-  return [TEST_AI_KEYS.vision.visionApiKey, ...LEGACY_TEST_VISION_KEYS]
-    .map((item) => String(item || '').trim())
-    .filter(Boolean);
-}
-
-export function isTestApiKey(value) {
-  const key = String(value ?? '').trim();
-  return Boolean(key && builtinTestApiKeys().includes(key));
-}
-
-export function isTestVisionKey(value) {
-  const key = String(value ?? '').trim();
-  return Boolean(key && builtinTestVisionKeys().includes(key));
-}
-
-export function fillTestAIKeys(ai = {}) {
-  return {
-    ...ai,
-    enabled: true,
-    ...TEST_AI_KEYS.main,
-    ...TEST_AI_KEYS.vision,
-    ocrProvider: 'glmocr',
-    glmocrUrl: ai.glmocrUrl || GLMOCR_DEFAULT_URL,
-    glmocrToken: ai.glmocrToken || GLMOCR_DEFAULT_TOKEN,
-    thinkingLevel: normalizeThinkingLevel(ai.thinkingLevel),
-  };
 }
 
 /**

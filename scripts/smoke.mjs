@@ -18,18 +18,14 @@ import {
   activeOcrEngine,
   aiVisionConfig,
   buildThinkingPayload,
-  fillTestAIKeys,
   isGlmOcrReady,
-  isTestApiKey,
-  isTestVisionKey,
   isVisionReady,
-  LEGACY_TEST_API_KEYS,
-  TEST_AI_KEYS,
-  builtinTestApiKeys,
   maxTokensFor,
   migrateThinkingLevel,
   normalizeThinkingLevel,
 } from '../src/lib/ai.js';
+import { keyFingerprint, isRetiredBuiltinAiKey, sanitizeRetiredAiKeys } from '../src/lib/retiredKeys.js';
+import { API_KEY_GUIDES, apiKeyGuideFor } from '../src/lib/apiKeyGuide.js';
 import {
   GLMOCR_DEFAULT_TOKEN,
   GLMOCR_DEFAULT_URL,
@@ -420,12 +416,8 @@ assert.deepEqual(
 );
 assert.equal(buildThinkingPayload({ provider: 'openai', baseUrl: 'https://api.openai.com/v1', model: 'gpt-5-mini' }, 'off').reasoning_effort, 'minimal', 'gpt-5 关闭思考映射 minimal');
 
-const filled = fillTestAIKeys({});
-assert.equal(filled.enabled, true);
-assert.equal(filled.model, 'deepseek-flash', '测试 Key 主模型应为 deepseek-flash');
-assert.equal(filled.ocrProvider, 'glmocr', '测试 Key 应默认走 GLM-OCR');
-assert.equal(filled.glmocrUrl, GLMOCR_DEFAULT_URL);
-assert.equal(filled.thinkingLevel, 'off', '1.0.7 测试 Key 默认关闭思考');
+assert.equal(db.settings.ai.apiKey, '', '新用户默认不内置任何 API Key');
+assert.equal(db.settings.ai.visionApiKey, '', '新用户默认不内置任何识图 Key');
 const ocrAi = { enabled: true, provider: 'deepseek', baseUrl: 'https://api.deepseek.com/v1', apiKey: 'k', model: 'deepseek-flash', ocrProvider: 'glmocr', glmocrUrl: GLMOCR_DEFAULT_URL, glmocrToken: 't' };
 assert.equal(isGlmOcrReady(ocrAi), true, 'GLM-OCR 配置齐全应就绪');
 assert.equal(activeOcrEngine(ocrAi), 'glmocr', '默认识图引擎应为 GLM-OCR');
@@ -570,22 +562,45 @@ assert.ok(feed.notes.some((note) => note.includes('LaTeX')), '更新说明应说
 assert.ok(feed.notes.some((note) => note.includes('识图')), '更新说明应说明旧版本识图停用');
 assert.ok(feed.notes.some((note) => note.includes('缓存')), '更新说明应保留 AI 结果缓存说明');
 
-// ===== 1.0.10：体验 Key 按「文本框与内置 Key 完全一致」判定（含历史 Key）+ 识图服务版本门槛 =====
+// ===== 1.13：内置体验 Key 已删除；旧设置里的内置 Key 用指纹迁移清理；自己的 Key 保留 =====
 assert.equal(APP_VERSION, PKG_VERSION, 'APP_VERSION 应与 package.json 一致');
-assert.equal(isTestApiKey(TEST_AI_KEYS.main.apiKey), true, '内置 DeepSeek 体验 Key 应被识别为体验 Key');
-assert.equal(isTestApiKey('sk-user-own-key'), false, '用户自己的 Key 不是体验 Key');
-assert.equal(isTestApiKey(''), false, '空 Key 不是体验 Key');
-assert.ok(LEGACY_TEST_API_KEYS.length >= 1, '应登记历史内置体验 Key');
-assert.equal(isTestApiKey(LEGACY_TEST_API_KEYS[0]), true, '升级后保留的旧版内置体验 Key 也必须锁定（不能被当成自己的 Key 显示）');
-assert.equal(builtinTestApiKeys().includes(LEGACY_TEST_API_KEYS[0]), true, '历史内置 Key 应在对比清单内');
-assert.equal(isTestApiKey(`  ${TEST_AI_KEYS.main.apiKey}\n`), true, '带首尾空白的体验 Key 也应按完全一致处理并锁定');
-assert.equal(isTestApiKey(`${TEST_AI_KEYS.main.apiKey}x`), false, '与体验 Key 不完全一致的用户 Key 仍可查看');
-assert.equal(isTestApiKey(`${LEGACY_TEST_API_KEYS[0]}x`), false, '与历史体验 Key 不完全一致的用户 Key 仍可查看');
-assert.equal(isTestVisionKey(TEST_AI_KEYS.vision.visionApiKey), true, '内置智谱备用识图 Key 应被识别为体验 Key');
-assert.equal(isTestVisionKey('own-vision-key'), false, '用户自己的识图 Key 不是体验 Key');
-const filledTest = fillTestAIKeys({});
-assert.equal(isTestApiKey(filledTest.apiKey), true, '一键填入测试 Key 后应识别为体验 Key（界面不可显示）');
-assert.equal(isTestVisionKey(filledTest.visionApiKey), true, '一键填入测试 Key 后备用识图 Key 也不可显示');
+assert.equal(keyFingerprint('abc'), keyFingerprint(' abc '), 'Key 指纹应忽略首尾空白');
+assert.equal(keyFingerprint(''), '', '空值指纹应为空');
+assert.ok(keyFingerprint('sk-user-own-key').length === 16, 'Key 指纹应为 16 位十六进制');
+assert.equal(isRetiredBuiltinAiKey('sk-user-own-key'), false, '用户自己的 Key 不会被当作旧内置 Key');
+assert.equal(isRetiredBuiltinAiKey(''), false, '空 Key 不会被当作旧内置 Key');
+const SYNTHETIC_RETIRED = new Set([keyFingerprint('old-builtin-test-key')]);
+assert.equal(isRetiredBuiltinAiKey('old-builtin-test-key', SYNTHETIC_RETIRED), true, '指纹命中应识别为旧内置 Key');
+assert.equal(isRetiredBuiltinAiKey('old-builtin-test-key-2', SYNTHETIC_RETIRED), false, '指纹不同不应误判');
+assert.deepEqual(
+  sanitizeRetiredAiKeys({ apiKey: 'old-builtin-test-key', visionApiKey: 'own-vision-key' }, SYNTHETIC_RETIRED),
+  { apiKey: '', visionApiKey: 'own-vision-key' },
+  '迁移应清空旧内置主模型 Key 并保留用户自己的识图 Key',
+);
+assert.deepEqual(
+  sanitizeRetiredAiKeys({ apiKey: 'own-main-key', visionApiKey: 'old-builtin-test-key' }, SYNTHETIC_RETIRED),
+  { apiKey: 'own-main-key', visionApiKey: '' },
+  '迁移应清空旧内置识图 Key 并保留用户自己的主模型 Key',
+);
+const OWN_KEY_IMPORT = validateImport(JSON.stringify({
+  schemaVersion: 2,
+  questions: [],
+  settings: { ai: { enabled: true, apiKey: 'sk-user-own-key', visionApiKey: 'own-vision-key' } },
+}));
+assert.equal(OWN_KEY_IMPORT.settings.ai.apiKey, 'sk-user-own-key', '导入备份应保留用户自己的 API Key');
+assert.equal(OWN_KEY_IMPORT.settings.ai.visionApiKey, 'own-vision-key', '导入备份应保留用户自己的识图 Key');
+
+// 获取 API Key 教学：覆盖所有服务商，步骤完整
+assert.deepEqual(Object.keys(API_KEY_GUIDES).sort(), ['custom', 'deepseek', 'moonshot', 'openai', 'qwen', 'zhipu'], '教程应覆盖六个服务商');
+for (const [id, guide] of Object.entries(API_KEY_GUIDES)) {
+  assert.ok(guide.url.startsWith('https://'), `${id} 教程应提供官方 https 链接`);
+  assert.ok(guide.steps.length >= 4, `${id} 教程步骤应不少于 4 步`);
+  assert.ok(guide.tips.length >= 2, `${id} 教程应包含安全/计费提示`);
+}
+assert.equal(apiKeyGuideFor('deepseek').recommended, true, 'DeepSeek 应标记为推荐');
+assert.ok(apiKeyGuideFor('deepseek').steps.some((step) => step.includes('API keys')), 'DeepSeek 教程应说明 API keys 页面');
+assert.ok(apiKeyGuideFor('deepseek').tips.some((tip) => tip.includes('GitHub')), '教程应提醒不要公开 Key');
+assert.equal(apiKeyGuideFor('unknown-provider').id, 'deepseek', '未知服务商应回退到 DeepSeek 教程');
 assert.ok(builtinGlmOcrTokens().includes(GLMOCR_DEFAULT_TOKEN), '内置 GLM-OCR 服务密钥应在对比清单内');
 assert.equal(isBuiltinGlmOcrToken(GLMOCR_DEFAULT_TOKEN), true, '内置 GLM-OCR 服务密钥不可查看');
 assert.equal(isBuiltinGlmOcrToken(` ${GLMOCR_DEFAULT_TOKEN} `), true, '带空白的 GLM-OCR 内置密钥同样锁定');

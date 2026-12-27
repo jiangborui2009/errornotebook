@@ -2,6 +2,7 @@ import { createInitialDB, DEFAULT_SETTINGS } from '../data/seed.js';
 import { normalizeElectives } from '../data/taxonomy.js';
 import { countEssayChars } from './essay.js';
 import { normalizeModelingSettings } from './modeling/config.js';
+import { sanitizeRetiredAiKeys } from './retiredKeys.js';
 import { normalizeN1 } from './modeling/n1.js';
 
 export const STORAGE_KEY = 'shiyi_wrongbook_v1';
@@ -83,17 +84,18 @@ function mergeSettings(settings = {}) {
       : rawLevel === 'low'
         ? 'off'
         : rawLevel || DEFAULT_SETTINGS.ai.thinkingLevel;
+  const ai = sanitizeRetiredAiKeys({
+    ...DEFAULT_SETTINGS.ai,
+    ...storedAi,
+    thinkingLevel,
+    thinkingLevelExplicit: storedAi.thinkingLevelExplicit === true,
+    features: { ...DEFAULT_SETTINGS.ai.features, ...(storedAi.features || {}) },
+  });
   return {
     ...DEFAULT_SETTINGS,
     ...settings,
     profile,
-    ai: {
-      ...DEFAULT_SETTINGS.ai,
-      ...storedAi,
-      thinkingLevel,
-      thinkingLevelExplicit: storedAi.thinkingLevelExplicit === true,
-      features: { ...DEFAULT_SETTINGS.ai.features, ...(storedAi.features || {}) },
-    },
+    ai,
     paper: { ...DEFAULT_SETTINGS.paper, ...(settings.paper || {}) },
     sync: { ...DEFAULT_SETTINGS.sync, ...(settings.sync || {}) },
     updates: { ...DEFAULT_SETTINGS.updates, ...(settings.updates || {}) },

@@ -9,16 +9,14 @@ import {
   activeOcrEngine,
   aiStatus,
   aiVisionConfig,
-  fillTestAIKeys,
   isAIReady,
-  isTestApiKey,
-  isTestVisionKey,
   isVisionReady,
   normalizeOcrProvider,
   ocrImageWithAI,
   recognizeWithGlmOcr,
   testAIConnection,
 } from '../lib/ai.js';
+import ApiKeyTutorial, { ApiChannelNotice } from '../components/ApiKeyTutorial.jsx';
 import { APP_VERSION, RELEASES_PAGE } from '../lib/updates.js';
 import { isBuiltinGlmOcrToken } from '../lib/glmocr.js';
 import { formatDate } from '../lib/format.js';
@@ -64,9 +62,7 @@ export default function Settings({
     setDirty(false);
   }, [settings]);
 
-  // 1.0.10：文本框内容与任何曾发布的内置体验 Key 完全一致即锁定（含升级后保留的旧体验 Key）；自己的 Key 不受影响
-  const usingTestKey = isTestApiKey(draft.ai?.apiKey);
-  const usingTestVisionKey = isTestVisionKey(draft.ai?.visionApiKey);
+  // 内置 GLM-OCR 服务密钥仍不可通过「显示」查看；用户自己的 Key 可正常查看
   const usingBuiltinGlmToken = isBuiltinGlmOcrToken(draft.ai?.glmocrToken);
 
   function patch(section, key, value) {
@@ -82,23 +78,9 @@ export default function Settings({
 
   function patchAi(key, value) {
     patch('ai', key, value);
-    // 1.0.9：体验 Key 不可显示，若粘贴/填入的是内置体验 Key 立即收起明文
-    if (key === 'apiKey' && isTestApiKey(value)) setShowKey(false);
-    if (key === 'visionApiKey' && isTestVisionKey(value)) setShowVisionKey(false);
     if (key === 'glmocrToken' && isBuiltinGlmOcrToken(value)) setShowGlmToken(false);
     setTestResult(null);
     setVisionTest(null);
-  }
-
-  function applyTestKeys() {
-    setDraft((prev) => ({ ...prev, ai: fillTestAIKeys(prev.ai) }));
-    setShowKey(false);
-    setShowVisionKey(false);
-    setShowGlmToken(false);
-    setDirty(true);
-    setTestResult(null);
-    setVisionTest(null);
-    onToast?.({ type: 'info', message: '已填入测试 Key（DeepSeek 主模型 + GLM-OCR 识图），点「保存设置」生效' });
   }
 
   function chooseProvider(id) {
@@ -323,7 +305,7 @@ export default function Settings({
                 <span className="settings-icon"><Icon name="key" size={19} /></span>
                 <div>
                   <h2>AI 大模型接入</h2>
-                  <p>独立配置入口，不写死任何密钥；兼容 OpenAI 协议。</p>
+                  <p>填入自己的 API Key 后启用 AI；兼容 OpenAI 协议，Key 只保存在本机。</p>
                 </div>
               </div>
               <div className="settings-section__status">
@@ -341,15 +323,7 @@ export default function Settings({
               />
             </div>
 
-            <div className="testkey-card settings-testkey">
-              <div className="testkey-card__body">
-                <strong><Icon name="sparkles" size={15} /> 没有 API Key？使用测试 Key 一键体验</strong>
-                <p>自动填入 DeepSeek 主模型 Key（deepseek-flash）并打开 AI 开关，识图默认使用自建 GLM-OCR（无需额外 Key），同时保留智谱 GLM-4V-Flash 作为备用视觉模型。测试 Key 是公用额度，可能限流或失效，长期使用建议换成自己的 Key。</p>
-              </div>
-              <Button size="sm" variant="secondary" icon="key" onClick={applyTestKeys}>
-                使用测试 Key
-              </Button>
-            </div>
+            <ApiChannelNotice />
 
             <div className="ai-subhead">
               <div>
@@ -376,6 +350,8 @@ export default function Settings({
               ))}
             </div>
 
+            <ApiKeyTutorial providerId={draft.ai.provider} />
+
             <div className="form-grid form-grid--ai">
               <Field label="API Base URL" hint="需包含 /v1 等版本前缀">
                 <input
@@ -396,10 +372,10 @@ export default function Settings({
                 />
               </Field>
             </div>
-            <Field label="API Key" hint={usingTestKey ? '内置体验 Key 不可查看' : '仅保存在本机浏览器'}>
-              <div className={`secret-input ${usingTestKey ? 'is-locked' : ''}`}>
+            <Field label="API Key" hint="仅保存在本机浏览器">
+              <div className="secret-input">
                 <input
-                  type={showKey && !usingTestKey ? 'text' : 'password'}
+                  type={showKey ? 'text' : 'password'}
                   value={draft.ai.apiKey}
                   onChange={(e) => patchAi('apiKey', e.target.value)}
                   placeholder="sk-…"
@@ -408,12 +384,11 @@ export default function Settings({
                 />
                 <button
                   type="button"
-                  disabled={usingTestKey}
-                  onClick={() => { if (!usingTestKey) setShowKey((v) => !v); }}
-                  aria-label={usingTestKey ? '内置体验 Key 不可查看' : showKey ? '隐藏 Key' : '显示 Key'}
-                  title={usingTestKey ? '内置体验 Key 不可查看；更换为自己的 Key 后即可显示' : showKey ? '隐藏 Key' : '显示 Key'}
+                  onClick={() => setShowKey((v) => !v)}
+                  aria-label={showKey ? '隐藏 Key' : '显示 Key'}
+                  title={showKey ? '隐藏 Key' : '显示 Key'}
                 >
-                  <Icon name={usingTestKey ? 'shield' : showKey ? 'eyeOff' : 'eye'} size={17} />
+                  <Icon name={showKey ? 'eyeOff' : 'eye'} size={17} />
                 </button>
               </div>
             </Field>
@@ -554,10 +529,10 @@ export default function Settings({
                     />
                   </Field>
                 </div>
-                <Field label="识图 API Key" hint={usingTestVisionKey ? '内置体验 Key 不可查看' : '与主模型不同服务商时必须单独填写'}>
-                  <div className={`secret-input ${usingTestVisionKey ? 'is-locked' : ''}`}>
+                <Field label="识图 API Key" hint="与主模型不同服务商时必须单独填写">
+                  <div className="secret-input">
                     <input
-                      type={showVisionKey && !usingTestVisionKey ? 'text' : 'password'}
+                      type={showVisionKey ? 'text' : 'password'}
                       value={draft.ai.visionApiKey || ''}
                       onChange={(e) => patchAi('visionApiKey', e.target.value)}
                       placeholder="智谱 Key"
@@ -566,12 +541,11 @@ export default function Settings({
                     />
                     <button
                       type="button"
-                      disabled={usingTestVisionKey}
-                      onClick={() => { if (!usingTestVisionKey) setShowVisionKey((v) => !v); }}
-                      aria-label={usingTestVisionKey ? '内置体验 Key 不可查看' : showVisionKey ? '隐藏识图 Key' : '显示识图 Key'}
-                      title={usingTestVisionKey ? '内置体验 Key 不可查看；更换为自己的 Key 后即可显示' : showVisionKey ? '隐藏识图 Key' : '显示识图 Key'}
+                      onClick={() => setShowVisionKey((v) => !v)}
+                      aria-label={showVisionKey ? '隐藏识图 Key' : '显示识图 Key'}
+                      title={showVisionKey ? '隐藏识图 Key' : '显示识图 Key'}
                     >
-                      <Icon name={usingTestVisionKey ? 'shield' : showVisionKey ? 'eyeOff' : 'eye'} size={17} />
+                      <Icon name={showVisionKey ? 'eyeOff' : 'eye'} size={17} />
                     </button>
                   </div>
                 </Field>
