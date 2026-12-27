@@ -535,12 +535,23 @@ assert.equal(envNode.desktop, false, '无桌面桥接时不能自动更新');
 assert.equal(envNode.android, false, '无 Android 桥接时不能自动更新');
 
 const notices = filterActiveNotices(feed.notices, { seen: [], version: '1.12', now: Date.parse('2026-12-25T00:00:00Z') });
-assert.equal(notices.length, 1, '1.12 用户应看到一次升级公告');
+assert.equal(notices.length, 2, '1.12 用户应看到 1.12 公告与关停公共 API 通道公告');
 assert.equal(notices[0].id, 'v1.12-upgrade', '1.12 公告应为更新公告');
-assert.equal(filterActiveNotices(feed.notices, { seen: ['v1.12-upgrade'], version: '1.12', now: Date.parse('2026-12-25T00:00:00Z') }).length, 0, '读过的公告不应重复推送');
-assert.equal(filterActiveNotices(feed.notices, { seen: [], version: '1.12', now: Date.parse('2027-07-01T00:00:00Z') }).length, 0, '过期公告不应推送');
-assert.equal(filterActiveNotices(feed.notices, { seen: [], version: '1.11', now: Date.parse('2026-12-25T00:00:00Z') }).length, 0, '低于 minVersion 不推送');
-assert.equal(filterActiveNotices(feed.notices, { seen: [], version: '1.0.10', now: Date.parse('2026-12-25T00:00:00Z') }).length, 0, '低于 minVersion 不推送');
+const publicApiNotice = notices.find((n) => n.id === 'public-api-channel-suspended-2026-12-27');
+assert.ok(publicApiNotice, '应包含关闭内置公共 API 体验通道的公告');
+assert.equal(publicApiNotice.body.split('\n').length, 6, '关停公告应保留 6 行分段');
+assert.ok(publicApiNotice.body.startsWith('各位同学：') && publicApiNotice.body.endsWith('感谢大家的试用与反馈，我们继续打磨'), '关停公告文案应完整');
+assert.equal(filterActiveNotices(feed.notices, { seen: ['v1.12-upgrade'], version: '1.12', now: Date.parse('2026-12-25T00:00:00Z') }).length, 1, '看过 1.12 公告后仍应看到关停公告');
+assert.equal(filterActiveNotices(feed.notices, { seen: ['v1.12-upgrade', 'public-api-channel-suspended-2026-12-27'], version: '1.12', now: Date.parse('2026-12-25T00:00:00Z') }).length, 0, '读过的公告不应重复推送');
+const expiredNotices = filterActiveNotices(feed.notices, { seen: [], version: '1.12', now: Date.parse('2027-07-01T00:00:00Z') });
+assert.equal(expiredNotices.length, 1, '过期公告不应推送，关停公告未过期仍应展示');
+assert.equal(expiredNotices[0].id, 'public-api-channel-suspended-2026-12-27');
+const legacyNotices = filterActiveNotices(feed.notices, { seen: [], version: '1.11', now: Date.parse('2026-12-25T00:00:00Z') });
+assert.equal(legacyNotices.length, 1, '低于 minVersion 的版本只应看到无版本门槛的关停公告');
+assert.equal(legacyNotices[0].id, 'public-api-channel-suspended-2026-12-27');
+const lowNotices = filterActiveNotices(feed.notices, { seen: [], version: '1.0.10', now: Date.parse('2026-12-25T00:00:00Z') });
+assert.equal(lowNotices.length, 1, '旧版本也应看到关停公告');
+assert.equal(lowNotices[0].id, 'public-api-channel-suspended-2026-12-27');
 
 // ===== 1.0.7：降本改造（默认关闭思考、缓存复用、通知去重） =====
 assert.equal(normalizeThinkingLevel(undefined), 'off', '未设置时思考强度应回落为关闭');
