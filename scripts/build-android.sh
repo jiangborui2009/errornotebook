@@ -12,6 +12,12 @@ if [ -z "$NODE_BIN" ]; then
 fi
 export PATH="$(dirname "$NODE_BIN"):$PATH"
 
+# 版本号默认取 package.json（可用 VERSION=1.14beta ./scripts/build-android.sh 覆盖）；
+# VERSION_CODE 必须大于线上已发布的 15，否则无法覆盖安装。
+VERSION="${VERSION:-$("$NODE_BIN" -p "require('./package.json').version")}"
+VERSION_CODE="${VERSION_CODE:-16}"
+echo "打包版本：${VERSION}（versionCode ${VERSION_CODE}）"
+
 SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/tmp/android-setup/sdk}}"
 JAVA_HOME="${JAVA_HOME:-/tmp/android-setup/jdk/Contents/Home}"
 BUILD_TOOLS="$SDK_ROOT/build-tools/34.0.0"
@@ -46,8 +52,8 @@ mkdir -p android/build/classes android/build/dex
   -A android/assets \
   --min-sdk-version 29 \
   --target-sdk-version 34 \
-  --version-code 15 \
-  --version-name 1.13 \
+  --version-code "$VERSION_CODE" \
+  --version-name "$VERSION" \
   android/build/res.zip
 
 echo "[4/6] 编译 Java 并生成 dex"
@@ -60,7 +66,7 @@ javac -source 8 -target 8 -Xlint:-options \
 "$BUILD_TOOLS/zipalign" -f -p 4 android/build/app-unsigned.apk android/build/app-aligned.apk
 
 echo "[5/6] 签名 APK"
-mkdir -p android/keys "release/v1.13"
+mkdir -p android/keys "release/v${VERSION}"
 KEYSTORE=android/keys/shiyi-release.jks
 if [ ! -f "$KEYSTORE" ]; then
   keytool -genkeypair -v -keystore "$KEYSTORE" -alias shiyi \
@@ -75,10 +81,10 @@ fi
   --v1-signing-enabled true \
   --v2-signing-enabled true \
   --v3-signing-enabled true \
-  --out "release/v1.13/拾遗错题本-1.13-android.apk" \
+  --out "release/v${VERSION}/拾遗错题本-${VERSION}-android.apk" \
   android/build/app-aligned.apk
 
 echo "[6/6] 校验 APK"
-"$BUILD_TOOLS/apksigner" verify --verbose "release/v1.13/拾遗错题本-1.13-android.apk"
-"$BUILD_TOOLS/aapt2" dump badging "release/v1.13/拾遗错题本-1.13-android.apk" | head -6
-echo "完成：release/v1.13/拾遗错题本-1.13-android.apk"
+"$BUILD_TOOLS/apksigner" verify --verbose "release/v${VERSION}/拾遗错题本-${VERSION}-android.apk"
+"$BUILD_TOOLS/aapt2" dump badging "release/v${VERSION}/拾遗错题本-${VERSION}-android.apk" | head -6
+echo "完成：release/v${VERSION}/拾遗错题本-${VERSION}-android.apk"

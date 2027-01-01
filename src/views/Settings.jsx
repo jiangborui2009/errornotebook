@@ -17,7 +17,7 @@ import {
   testAIConnection,
 } from '../lib/ai.js';
 import ApiKeyTutorial, { ApiChannelNotice } from '../components/ApiKeyTutorial.jsx';
-import { APP_VERSION, RELEASES_PAGE } from '../lib/updates.js';
+import { APP_VERSION, RELEASES_PAGE, compareVersions, downloadLinksFor, getUpdateChannel, setUpdateChannel } from '../lib/updates.js';
 import { isBuiltinGlmOcrToken } from '../lib/glmocr.js';
 import { formatDate } from '../lib/format.js';
 import { syncHealth } from '../lib/sync.js';
@@ -55,6 +55,7 @@ export default function Settings({
   const [syncMessage, setSyncMessage] = useState('');
   const [syncOk, setSyncOk] = useState(true);
   const [confirm, setConfirm] = useState(null);
+  const [updateChannel, setUpdateChannelState] = useState(() => getUpdateChannel());
   const fileRef = useRef(null);
 
   useEffect(() => {
@@ -64,6 +65,20 @@ export default function Settings({
 
   // 内置 GLM-OCR 服务密钥仍不可通过「显示」查看；用户自己的 Key 可正常查看
   const usingBuiltinGlmToken = isBuiltinGlmOcrToken(draft.ai?.glmocrToken);
+
+  // 更新渠道：LTS（1.13 长期支持）/ Beta 测试版
+  const feedInfo = updateState?.info?.feed;
+  const channelMeta = feedInfo?.channels || {};
+  const ltsVersion = channelMeta.lts?.version || '1.13.1';
+  const betaVersion = channelMeta.beta?.version || '';
+
+  function changeChannel(next) {
+    if (next === updateChannel) return;
+    const saved = setUpdateChannel(next);
+    setUpdateChannelState(saved);
+    onToast?.({ type: 'info', message: saved === 'beta' ? '已切换到 Beta 测试版渠道' : '已切换到稳定版 LTS 渠道' });
+    onCheckUpdate?.();
+  }
 
   function patch(section, key, value) {
     setDraft((prev) => ({
@@ -839,6 +854,33 @@ export default function Settings({
                 <span>当前 v{appVersion}</span>
               </div>
             </header>
+            <div className="update-channel">
+              <div className="update-channel__row">
+                <div className="update-channel__text">
+                  <strong>更新渠道</strong>
+                  <p>LTS 只收稳定版（1.13 长期支持）；Beta 可尝鲜测试版，随时可切回 LTS。</p>
+                </div>
+                <div className="update-channel__actions">
+                  <Button size="sm" variant={updateChannel === 'lts' ? 'primary' : 'secondary'} onClick={() => changeChannel('lts')}>
+                    稳定版 LTS（{ltsVersion}）
+                  </Button>
+                  <Button size="sm" variant={updateChannel === 'beta' ? 'primary' : 'secondary'} onClick={() => changeChannel('beta')}>
+                    Beta 测试版{betaVersion ? `（${betaVersion}）` : ''}
+                  </Button>
+                </div>
+              </div>
+              {updateChannel === 'beta' && (
+                <div className="update-channel__note">
+                  <Icon name="sparkles" size={14} />
+                  <div>
+                    <p>
+                      已选择 Beta 测试版渠道：检查更新后会提示升级到{betaVersion ? ` v${betaVersion}` : '最新测试版'}；
+                      测试版可能不稳定，错题与设置仍保存在本机，随时可切回 LTS。不想继续测试时，切回 LTS 即可。
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
             <div className="ai-toggle-row">
               <Switch
                 checked={draft.updates?.autoCheck !== false}
@@ -866,7 +908,9 @@ export default function Settings({
                   <Icon name={updateState.info.hasUpdate ? 'sparkles' : 'checkCircle'} size={14} />
                   {updateState.info.hasUpdate
                     ? `发现新版本 v${updateState.info.feed.latest}，点顶部「立即更新」即可升级`
-                    : `已是最新版本 v${appVersion}`}
+                    : updateChannel === 'beta'
+                      ? `已是最新 Beta 版本 v${appVersion}`
+                      : `已是最新 LTS 版本 v${appVersion}`}
                 </span>
               )}
               {updateState?.error && (
@@ -886,7 +930,7 @@ export default function Settings({
               </div>
             )}
             <p className="security-note">
-              <Icon name="info" size={14} /> 更新源：自建服务器 updates.json 与 /releases/latest/（服务器只保留最新版本安装包）；检查更新不会上传本机数据。
+              <Icon name="info" size={14} /> 更新源：自建服务器 updates.json；LTS 稳定版长期保留在 /releases/latest/，Beta 测试版在 /releases/beta/。检查更新不会上传本机数据。
             </p>
           </section>
 

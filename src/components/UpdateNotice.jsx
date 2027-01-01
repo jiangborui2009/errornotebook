@@ -130,7 +130,7 @@ export function UpdateModal({ open, update, notice, installState, onInstallUpdat
           {required && (
             <p className="update-required-note">
               <Icon name="alert" size={15} />
-              <span>1.0.9 起只允许最新版本使用在线服务：旧版本的 GLM-OCR 识图已被服务端停用，请立即更新后继续使用。</span>
+              <span>当前渠道发现新版本：更新后可继续使用在线服务与最新功能。1.13 长期支持版（LTS）不会收到测试版推送；Beta 测试版可随时在「设置 → 版本与更新」切回 LTS。</span>
             </p>
           )}
           <div className="update-modal__version">

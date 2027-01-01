@@ -3369,3 +3369,40 @@ input[type="date"] { color-scheme: light; }
   .key-tutorial__head .btn { width: 100%; justify-content: center; }
   .key-channel-notice { padding: 10px 12px; }
 }
+
+/* 1.13.1 LTS：更新渠道选择 */
+.update-channel {
+  margin: 10px 20px 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-soft);
+  border-radius: 16px;
+  background: var(--panel-soft);
+}
+.update-channel__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.update-channel__text strong { display: block; font-size: 13px; color: var(--ink); }
+.update-channel__text p { margin: 3px 0 0; font-size: 10.5px; line-height: 1.6; color: var(--muted); }
+.update-channel__actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.update-channel__note {
+  display: flex;
+  gap: 7px;
+  align-items: flex-start;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.7;
+}
+.update-channel__note svg { flex: 0 0 auto; margin-top: 2px; color: var(--accent); }
+.update-channel__note p { margin: 0; }
+@media (max-width: 720px) {
+  .update-channel { margin-left: 15px; margin-right: 15px; }
+  .update-channel__actions { width: 100%; }
+  .update-channel__actions .btn { flex: 1 1 auto; justify-content: center; }
+}
