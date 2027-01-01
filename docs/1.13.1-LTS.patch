@@ -1,0 +1,710 @@
+diff --git a/electron/main.cjs b/electron/main.cjs
+index f1f9769..316c30c 100644
+--- a/electron/main.cjs
++++ b/electron/main.cjs
+@@ -158,7 +158,7 @@ function createWindow() {
+   });
+ 
+   win.once('ready-to-show', () => win.show());
+-  win.webContents.setUserAgent(win.webContents.getUserAgent() + ' ShiyiDesktop/1.13');
++  win.webContents.setUserAgent(win.webContents.getUserAgent() + ' ShiyiDesktop/1.13.1');
+   win.webContents.setWindowOpenHandler(({ url }) => {
+     if (/^https?:\/\//.test(url)) shell.openExternal(url);
+     return { action: 'deny' };
+@@ -225,7 +225,7 @@ function downloadToFile(urlString, destPath, onProgress, redirects = 0) {
+     const client = parsed.protocol === 'https:' ? https : http;
+     const request = client.get(
+       parsed,
+-      { headers: { 'User-Agent': 'ShiyiUpdater/1.13', Accept: '*/*' } },
++      { headers: { 'User-Agent': 'ShiyiUpdater/1.13.1', Accept: '*/*' } },
+       (response) => {
+         const status = response.statusCode || 0;
+         if (status >= 300 && status < 400 && response.headers.location && redirects < 8) {
+diff --git a/electron/preload.cjs b/electron/preload.cjs
+index 9192371..b56213b 100644
+--- a/electron/preload.cjs
++++ b/electron/preload.cjs
+@@ -17,6 +17,6 @@ contextBridge.exposeInMainWorld('shiyiDesktop', {
+   onUpdateEvent: (callback) => {
+     updateEventCallback = typeof callback === 'function' ? callback : null;
+   },
+-  version: '1.13',
++  version: '1.13.1',
+   isDesktop: true,
+ });
+diff --git a/package.json b/package.json
+index 68d133e..5be1b02 100644
+--- a/package.json
++++ b/package.json
+@@ -1,7 +1,7 @@
+ {
+   "name": "shiyi-wrongbook",
+   "private": true,
+-  "version": "1.13",
++  "version": "1.13.1",
+   "description": "拾遗 · 高三全科错题本",
+   "type": "module",
+   "scripts": {
+diff --git a/scripts/build-android.sh b/scripts/build-android.sh
+index 135d798..6df5972 100755
+--- a/scripts/build-android.sh
++++ b/scripts/build-android.sh
+@@ -12,6 +12,12 @@ if [ -z "$NODE_BIN" ]; then
+ fi
+ export PATH="$(dirname "$NODE_BIN"):$PATH"
+ 
++# 版本号默认取 package.json（可用 VERSION=1.14beta ./scripts/build-android.sh 覆盖）；
++# VERSION_CODE 必须大于线上已发布的 15，否则无法覆盖安装。
++VERSION="${VERSION:-$("$NODE_BIN" -p "require('./package.json').version")}"
++VERSION_CODE="${VERSION_CODE:-16}"
++echo "打包版本：${VERSION}（versionCode ${VERSION_CODE}）"
++
+ SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/tmp/android-setup/sdk}}"
+ JAVA_HOME="${JAVA_HOME:-/tmp/android-setup/jdk/Contents/Home}"
+ BUILD_TOOLS="$SDK_ROOT/build-tools/34.0.0"
+@@ -46,8 +52,8 @@ mkdir -p android/build/classes android/build/dex
+   -A android/assets \
+   --min-sdk-version 29 \
+   --target-sdk-version 34 \
+-  --version-code 15 \
+-  --version-name 1.13 \
++  --version-code "$VERSION_CODE" \
++  --version-name "$VERSION" \
+   android/build/res.zip
+ 
+ echo "[4/6] 编译 Java 并生成 dex"
+@@ -60,7 +66,7 @@ javac -source 8 -target 8 -Xlint:-options \
+ "$BUILD_TOOLS/zipalign" -f -p 4 android/build/app-unsigned.apk android/build/app-aligned.apk
+ 
+ echo "[5/6] 签名 APK"
+-mkdir -p android/keys "release/v1.13"
++mkdir -p android/keys "release/v${VERSION}"
+ KEYSTORE=android/keys/shiyi-release.jks
+ if [ ! -f "$KEYSTORE" ]; then
+   keytool -genkeypair -v -keystore "$KEYSTORE" -alias shiyi \
+@@ -75,10 +81,10 @@ fi
+   --v1-signing-enabled true \
+   --v2-signing-enabled true \
+   --v3-signing-enabled true \
+-  --out "release/v1.13/拾遗错题本-1.13-android.apk" \
++  --out "release/v${VERSION}/拾遗错题本-${VERSION}-android.apk" \
+   android/build/app-aligned.apk
+ 
+ echo "[6/6] 校验 APK"
+-"$BUILD_TOOLS/apksigner" verify --verbose "release/v1.13/拾遗错题本-1.13-android.apk"
+-"$BUILD_TOOLS/aapt2" dump badging "release/v1.13/拾遗错题本-1.13-android.apk" | head -6
+-echo "完成：release/v1.13/拾遗错题本-1.13-android.apk"
++"$BUILD_TOOLS/apksigner" verify --verbose "release/v${VERSION}/拾遗错题本-${VERSION}-android.apk"
++"$BUILD_TOOLS/aapt2" dump badging "release/v${VERSION}/拾遗错题本-${VERSION}-android.apk" | head -6
++echo "完成：release/v${VERSION}/拾遗错题本-${VERSION}-android.apk"
+diff --git a/scripts/build-macos.sh b/scripts/build-macos.sh
+index a1e9f73..4afdc4e 100755
+--- a/scripts/build-macos.sh
++++ b/scripts/build-macos.sh
+@@ -13,6 +13,12 @@ fi
+ export PATH="$(dirname "$NODE_BIN"):$PATH"
+ export ELECTRON_MIRROR="${ELECTRON_MIRROR:-https://npmmirror.com/mirrors/electron/}"
+ 
++# 版本号默认取 package.json（可用 VERSION=1.14beta ./scripts/build-macos.sh 覆盖）；
++# BUNDLE_VERSION 去掉 beta 等后缀，供 Electron 应用包元数据使用。
++VERSION="${VERSION:-$("$NODE_BIN" -p "require('./package.json').version")}"
++BUNDLE_VERSION="$(printf '%s' "$VERSION" | sed -E 's/[^0-9.].*$//')"
++echo "打包版本：${VERSION}（应用包元数据 ${BUNDLE_VERSION}）"
++
+ echo "[1/6] 运行冒烟测试"
+ "$NODE_BIN" scripts/smoke.mjs
+ 
+@@ -41,11 +47,11 @@ cp electron/main.cjs release/mac/electron/main.cjs
+ cp electron/preload.cjs release/mac/electron/preload.cjs
+ cp -R dist release/mac/dist
+ find release/mac -name ".DS_Store" -delete
+-cat > release/mac/package.json <<'EOF'
++cat > release/mac/package.json <<EOF
+ {
+   "name": "shiyi-wrongbook",
+   "productName": "拾遗错题本",
+-  "version": "1.13",
++  "version": "${BUNDLE_VERSION}",
+   "description": "拾遗 · 高三全科错题本",
+   "main": "electron/main.cjs",
+   "author": "拾遗",
+@@ -57,7 +63,7 @@ EOF
+   --out=release/macos --overwrite \
+   --icon=build/icon.icns \
+   --app-bundle-id=com.shiyi.wrongbook \
+-  --app-version=1.13 --build-version=1.13 \
++  --app-version="$BUNDLE_VERSION" --build-version="$BUNDLE_VERSION" \
+   --app-category-type=public.app-category.education \
+   --asar
+ 
+@@ -71,30 +77,30 @@ codesign --verify --deep --strict "$APP"
+ 
+ echo "[5/6] 生成 DMG"
+ rm -rf release/dmg
+-mkdir -p release/dmg release/v1.13
++mkdir -p release/dmg "release/v${VERSION}"
+ ditto "$APP" "release/dmg/拾遗错题本.app"
+ ln -s /Applications release/dmg/Applications
+-cat > "release/dmg/使用说明.txt" <<'EOF'
+-拾遗 · 高三全科错题本 1.13（macOS 版）
++cat > "release/dmg/使用说明.txt" <<EOF
++拾遗 · 高三全科错题本 ${VERSION}（macOS 版）
+ 
+-1. 如果已经装过旧版：打开旧版 App，顶部横幅会出现「发现新版本」，点「立即更新并重启」即可自动下载、安装并重启；也可以先完全退出旧版 App，再把「拾遗错题本.app」拖到左边的 Applications 文件夹覆盖安装。数据都会保留。
++1. 如果已经装过旧版：先完全退出旧版 App，再把「拾遗错题本.app」拖到左边的 Applications 文件夹覆盖安装。数据都会保留。
+ 2. 第一次打开如果提示“无法验证开发者”，请在 Finder 里右键 App → 打开 → 再点“打开”。
+ 3. 数据保存在本机 IndexedDB，卸载 App 不会自动删除数据；重要数据请在「设置 → 导出备份」里定期备份。
+-4. 组卷打印「从错题库选题」支持按录入时间排序、近 7/30/90 天与未复盘/今日到期/已收藏快捷筛选、知识点/难度/错因/星级更多条件、题目详情预览（不离开选题）与已选题目按录入时间重排；同一张照片自动分题后仍会逐题载入完整表单核对修改。
++4. 本版本是界面改版测试版：简约配色（墨色 + 单一强调色）搭配大面积毛玻璃，并加入克制的微动效；功能、数据结构与打印版式和正式版一致，升级不会丢数据。
+ 5. 内置公共 API 体验通道已暂时关闭：请在首次引导或「设置 → AI 大模型接入」填入自己的 API Key（DeepSeek 等，页面附获取教程）；填写并启用 AI 后，识图默认使用自建 GLM-OCR，无需另外申请识图 Key。
+ 6. 本版本适用于 Intel Mac（x64）。离线 OCR 已内置，首次识别需加载语言包。
+ 7. 跨端同步：在 Mac 上双击项目里的 sync-server/启动同步服务.command，把地址和密钥填到「设置 → 跨端同步」。
+ 
+ 打印：在「组卷打印」里选好题目 → 打印 / 导出 PDF → 在系统打印窗口选择“存储为 PDF”。
+ EOF
+-hdiutil create -volname "拾遗错题本" -srcfolder release/dmg -ov -format UDZO "release/v1.13/拾遗错题本-1.13-macOS-x64.dmg" >/dev/null
++hdiutil create -volname "拾遗错题本" -srcfolder release/dmg -ov -format UDZO "release/v${VERSION}/拾遗错题本-${VERSION}-macOS-x64.dmg" >/dev/null
+ 
+ echo "[6/6] 生成 ZIP"
+-ditto -c -k --sequesterRsrc --keepParent "$APP" "release/v1.13/拾遗错题本-1.13-macOS-x64.zip"
++ditto -c -k --sequesterRsrc --keepParent "$APP" "release/v${VERSION}/拾遗错题本-${VERSION}-macOS-x64.zip"
+ 
+ # 清理打包中间目录，release/ 只保留成品与旧版归档
+ rm -rf release/mac release/macos release/dmg
+ 
+ echo "完成："
+-echo "  release/v1.13/拾遗错题本-1.13-macOS-x64.dmg"
+-echo "  release/v1.13/拾遗错题本-1.13-macOS-x64.zip"
++echo "  release/v${VERSION}/拾遗错题本-${VERSION}-macOS-x64.dmg"
++echo "  release/v${VERSION}/拾遗错题本-${VERSION}-macOS-x64.zip"
+diff --git a/scripts/build-windows.sh b/scripts/build-windows.sh
+index 70adc5b..0e52628 100755
+--- a/scripts/build-windows.sh
++++ b/scripts/build-windows.sh
+@@ -2,9 +2,7 @@
+ set -euo pipefail
+ cd "$(dirname "$0")/.."
+ 
+-VERSION="1.13"
+ APP_NAME="拾遗错题本"
+-EXE_NAME="${APP_NAME}-${VERSION}"
+ 
+ NODE_BIN="${NODE_BIN:-$(command -v node || true)}"
+ if [ -z "$NODE_BIN" ] && [ -x "$PWD/.runtime/node" ]; then
+@@ -17,6 +15,13 @@ fi
+ export PATH="$(dirname "$NODE_BIN"):$PATH"
+ export ELECTRON_MIRROR="${ELECTRON_MIRROR:-https://npmmirror.com/mirrors/electron/}"
+ 
++# 版本号默认取 package.json（可用 VERSION=1.14beta ./scripts/build-windows.sh 覆盖）；
++# BUNDLE_VERSION 去掉 beta 等后缀，供 exe 版本资源使用（resedit 需要纯数字版本）。
++VERSION="${VERSION:-$("$NODE_BIN" -p "require('./package.json').version")}"
++BUNDLE_VERSION="$(printf '%s' "$VERSION" | sed -E 's/[^0-9.].*$//')"
++EXE_NAME="${APP_NAME}-${VERSION}"
++echo "打包版本：${VERSION}（exe 版本资源 ${BUNDLE_VERSION}）"
++
+ echo "[1/6] 运行冒烟测试"
+ "$NODE_BIN" scripts/smoke.mjs
+ 
+@@ -46,7 +51,7 @@ cat > release/win/package.json <<EOF
+ {
+   "name": "shiyi-wrongbook",
+   "productName": "${APP_NAME}",
+-  "version": "${VERSION}",
++  "version": "${BUNDLE_VERSION}",
+   "description": "拾遗 · 高三全科错题本",
+   "main": "electron/main.cjs",
+   "author": "拾遗",
+@@ -81,7 +86,8 @@ cat > "$APP_DIR/使用说明.txt" <<EOF
+ 3. 如果 Windows 弹出「已保护你的电脑」，点击「更多信息」→「仍要运行」。
+ 4. 数据保存在本机应用数据目录，卸载/删除前请在「设置 → 导出备份」里导出 JSON。
+ 5. 内置公共 API 体验通道已暂时关闭：请在首次引导或「设置 → AI 大模型接入」填入自己的 API Key（DeepSeek 等，页面附获取教程）；填写并启用 AI 后，识图默认使用自建 GLM-OCR，无需另外申请识图 Key。同一道题 / 同一份数据的 AI 结果会自动缓存复用。
+-6. 跨端同步：在 Mac 上双击项目里的 sync-server/启动同步服务.command，把地址和密钥填到「设置 → 跨端同步」。
++6. 本版本是界面改版测试版：简约配色（墨色 + 单一强调色）搭配大面积毛玻璃，并加入克制的微动效；功能、数据结构与打印版式和正式版一致，升级不会丢数据。
++7. 跨端同步：在 Mac 上双击项目里的 sync-server/启动同步服务.command，把地址和密钥填到「设置 → 跨端同步」。
+ EOF
+ 
+ echo "[6/6] 生成 Windows ZIP"
+diff --git a/scripts/smoke.mjs b/scripts/smoke.mjs
+index 29a93fc..0e28376 100644
+--- a/scripts/smoke.mjs
++++ b/scripts/smoke.mjs
+@@ -48,6 +48,9 @@ import {
+   isNewerVersion,
+   loadUpdateMemory,
+   parseUpdateFeed,
++  resolveChannelFeed,
++  defaultChannelFor,
++  normalizeChannel,
+   saveUpdateMemory,
+ } from '../src/lib/updates.js';
+ import {
+@@ -495,7 +498,9 @@ if (String(APP_VERSION).includes('-')) {
+ } else {
+   assert.equal(feed.latest, APP_VERSION, '正式版 updates.json 的 latest 应与 APP_VERSION 一致');
+ }
+-assert.equal(feed.latest, '1.13', 'updates.json 的 latest 应为 1.13');
++assert.equal(feed.latest, '1.13.1', 'updates.json 顶层 latest 应为 LTS 维护版 1.13.1');
++assert.equal(isNewerVersion(feed.latest, '1.13'), true, '1.13 LTS 应能通过应用内更新升级到 1.13.1');
++assert.equal(isNewerVersion(feed.latest, '1.13.1'), false, '1.13.1 不应被重复提示更新');
+ assert.ok(feed.notes.length >= 3, '更新说明应至少 3 条');
+ assert.ok(feed.downloads.macos && feed.downloads.macosZip && feed.downloads.windows && feed.downloads.android, '应包含三端下载地址');
+ assert.deepEqual(UPDATE_FEED_URLS, ['http://221.204.237.61/updates.json'], '更新源应只使用自建服务器');
+@@ -535,14 +540,14 @@ assert.ok(publicApiNotice, '应包含关闭内置公共 API 体验通道的公
+ assert.equal(publicApiNotice.body.split('\n').length, 6, '关停公告应保留 6 行分段');
+ assert.ok(publicApiNotice.body.startsWith('各位同学：') && publicApiNotice.body.endsWith('感谢大家的试用与反馈，我们继续打磨'), '关停公告文案应完整');
+ const notices13 = filterActiveNotices(feed.notices, { seen: [], version: '1.13', now: Date.parse('2026-12-27T00:00:00Z') });
+-assert.deepEqual(notices13.map((n) => n.id), ['public-api-channel-suspended-2026-12-27', 'v1.13-upgrade'], '1.13 用户应看到关停公告与 1.13 更新公告，不再看到 1.12 旧公告');
++assert.deepEqual(notices13.map((n) => n.id), ['public-api-channel-suspended-2026-12-27', 'v1.13-upgrade', 'v1.14beta-optin-2027-01-01'], '1.13 用户应看到关停公告、1.13 更新公告与 1.14 测试版尝鲜公告，不再看到 1.12 旧公告');
+ const notice113 = notices13.find((n) => n.id === 'v1.13-upgrade');
+ assert.ok(notice113 && notice113.body.includes('API Key') && notice113.body.includes('组卷打印'), '1.13 公告应说明改用个人 Key 与选题优化');
+ assert.equal(filterActiveNotices(feed.notices, { seen: ['v1.12-upgrade'], version: '1.12', now: Date.parse('2026-12-25T00:00:00Z') }).length, 1, '看过 1.12 公告后仍应看到关停公告');
+ assert.equal(filterActiveNotices(feed.notices, { seen: ['v1.12-upgrade', 'public-api-channel-suspended-2026-12-27'], version: '1.12', now: Date.parse('2026-12-25T00:00:00Z') }).length, 0, '读过的公告不应重复推送');
+ const expiredNotices = filterActiveNotices(feed.notices, { seen: [], version: '1.13', now: Date.parse('2027-07-01T00:00:00Z') });
+-assert.equal(expiredNotices.length, 1, '过期公告不应推送，关停公告未过期仍应展示');
+-assert.equal(expiredNotices[0].id, 'public-api-channel-suspended-2026-12-27');
++assert.equal(expiredNotices.length, 2, '过期公告不应推送；关停公告与 beta 尝鲜公告仍在有效期');
++assert.deepEqual(expiredNotices.map((n) => n.id), ['public-api-channel-suspended-2026-12-27', 'v1.14beta-optin-2027-01-01']);
+ const legacyNotices = filterActiveNotices(feed.notices, { seen: [], version: '1.11', now: Date.parse('2026-12-25T00:00:00Z') });
+ assert.equal(legacyNotices.length, 1, '低于 minVersion 的版本只应看到无版本门槛的关停公告');
+ assert.equal(legacyNotices[0].id, 'public-api-channel-suspended-2026-12-27');
+@@ -562,14 +567,23 @@ assert.deepEqual(
+   { thinking: { type: 'disabled' } },
+   '默认配置应发送关闭思考',
+ );
+-assert.ok(feed.notes[0].includes('暂时关闭内置公共 API 体验通道'), '1.13 更新说明首条应说明关闭公共 API 体验通道');
+-assert.ok(feed.notes.some((note) => note.includes('组卷打印')), '更新说明应说明组卷选题优化');
+-assert.ok(feed.notes.some((note) => note.includes('API Key')), '更新说明应说明改用个人 API Key');
+-assert.ok(feed.notes.some((note) => note.includes('识图')), '更新说明应说明旧版本识图停用');
+-assert.ok(feed.notes.some((note) => note.includes('缓存')), '更新说明应保留 AI 结果缓存说明');
++assert.ok(feed.notes[0].includes('更新渠道'), '1.13.1 更新说明首条应说明更新渠道');
++assert.ok(feed.notes.some((note) => note.includes('LTS')), '更新说明应说明 LTS 长期支持');
++assert.ok(feed.notes.some((note) => note.includes('1.14beta')), '更新说明应说明可切 Beta 升级到 1.14beta');
++assert.ok(feed.notes.some((note) => note.includes('识图')), '更新说明应说明识图版本门槛');
++// ===== 1.13.1 LTS：更新渠道（LTS / Beta）=====
++assert.equal(defaultChannelFor('1.13.1'), 'lts', 'LTS 版本默认 LTS 渠道');
++assert.equal(defaultChannelFor('1.14beta'), 'beta', 'Beta 版本默认 Beta 渠道');
++assert.equal(normalizeChannel('beta'), 'beta');
++const ltsFeed = resolveChannelFeed(feed, 'lts');
++assert.equal(ltsFeed.latest, '1.13.1', 'LTS 渠道应解析到 1.13.1');
++const betaFeed = resolveChannelFeed(feed, 'beta');
++assert.equal(betaFeed.latest, '1.14beta', 'Beta 渠道应解析到 1.14beta');
++assert.equal(isNewerVersion(betaFeed.latest, '1.13.1'), true, '1.13.1 切到 Beta 后可升级 1.14beta');
++assert.equal(isNewerVersion(ltsFeed.latest, '1.13.1'), false, '1.13.1 在 LTS 渠道不应被提示升级');
+ 
+ // ===== 1.13：内置体验 Key 已删除；旧设置里的内置 Key 用指纹迁移清理；自己的 Key 保留 =====
+-assert.equal(APP_VERSION, '1.13', 'APP_VERSION 应为 1.13');
++assert.equal(APP_VERSION, '1.13.1', 'APP_VERSION 应为 1.13.1');
+ assert.equal(APP_VERSION, PKG_VERSION, 'APP_VERSION 应与 package.json 一致');
+ assert.equal(keyFingerprint('abc'), keyFingerprint(' abc '), 'Key 指纹应忽略首尾空白');
+ assert.equal(keyFingerprint(''), '', '空值指纹应为空');
+diff --git a/src/components/UpdateNotice.jsx b/src/components/UpdateNotice.jsx
+index b92af79..76d2029 100644
+--- a/src/components/UpdateNotice.jsx
++++ b/src/components/UpdateNotice.jsx
+@@ -130,7 +130,7 @@ export function UpdateModal({ open, update, notice, installState, onInstallUpdat
+           {required && (
+             <p className="update-required-note">
+               <Icon name="alert" size={15} />
+-              <span>1.0.9 起只允许最新版本使用在线服务：旧版本的 GLM-OCR 识图已被服务端停用，请立即更新后继续使用。</span>
++              <span>当前渠道发现新版本：更新后可继续使用在线服务与最新功能。1.13 长期支持版（LTS）不会收到测试版推送；Beta 测试版可随时在「设置 → 版本与更新」切回 LTS。</span>
+             </p>
+           )}
+           <div className="update-modal__version">
+diff --git a/src/lib/updates.js b/src/lib/updates.js
+index ec1513d..9f81869 100644
+--- a/src/lib/updates.js
++++ b/src/lib/updates.js
+@@ -1,12 +1,16 @@
+ // 拾遗错题本：联网检查更新与推送公告（1.13）
+ // 更新源是自建服务器上的 updates.json（JSON 静态文件），安装包同样由自建服务器托管。
+-export const APP_VERSION = '1.13';
++export const APP_VERSION = '1.13.1';
+ export const UPDATE_SERVER = 'http://221.204.237.61';
+ export const RELEASES_PAGE = `${UPDATE_SERVER}/releases/latest/`;
+ export const UPDATE_FEED_URLS = [`${UPDATE_SERVER}/updates.json`];
+ export const UPDATE_STORAGE_KEY = 'shiyi_wrongbook_updates_v1';
+ export const UPDATE_CHECK_INTERVAL = 30 * 60 * 1000;
+ export const UPDATE_FOCUS_GAP = 5 * 60 * 1000;
++// 1.14beta 起双渠道：LTS 长期支持版（1.13 保留）+ Beta 测试版（尝鲜），用户可自行切换。
++export const UPDATE_CHANNELS = ['lts', 'beta'];
++export const CHANNEL_LABELS = { lts: '稳定版 LTS', beta: 'Beta 测试版' };
++const VERSION_PATTERN = /^\d+(?:\.\d+){1,3}(?:-?beta\d*)?$/i;
+ 
+ export function normalizeVersion(value) {
+   return String(value ?? '')
+@@ -15,6 +19,15 @@ export function normalizeVersion(value) {
+     .replace(/[+].*$/, '');
+ }
+ 
++export function normalizeChannel(value) {
++  const text = String(value ?? '').trim().toLowerCase();
++  return UPDATE_CHANNELS.includes(text) ? text : '';
++}
++
++export function defaultChannelFor(version = APP_VERSION) {
++  return /beta/i.test(String(version ?? '')) ? 'beta' : 'lts';
++}
++
+ export function compareVersions(a, b) {
+   const left = normalizeVersion(a).split('.').map((n) => parseInt(n, 10) || 0);
+   const right = normalizeVersion(b).split('.').map((n) => parseInt(n, 10) || 0);
+@@ -58,10 +71,47 @@ export function downloadLinksFor(downloads = {}) {
+   return list;
+ }
+ 
++function parseFeedItem(raw) {
++  const notes = Array.isArray(raw?.notes)
++    ? raw.notes.map((item) => String(item ?? '').trim()).filter(Boolean)
++    : [];
++  const downloads = {};
++  if (raw?.downloads && typeof raw.downloads === 'object') {
++    Object.keys(raw.downloads).forEach((key) => {
++      if (raw.downloads[key]) downloads[key] = String(raw.downloads[key]);
++    });
++  }
++  return {
++    releasedAt: String(raw?.releasedAt || ''),
++    title: String(raw?.title || ''),
++    notes,
++    downloads,
++  };
++}
++
++function parseChannels(raw) {
++  const channels = {};
++  if (!raw || typeof raw !== 'object') return channels;
++  for (const id of UPDATE_CHANNELS) {
++    const item = raw[id];
++    if (!item || typeof item !== 'object') continue;
++    const version = normalizeVersion(item.version ?? item.latest ?? '');
++    if (!VERSION_PATTERN.test(version)) continue;
++    const parsed = parseFeedItem(item);
++    channels[id] = {
++      id,
++      label: String(item.label || CHANNEL_LABELS[id]),
++      version,
++      ...parsed,
++    };
++  }
++  return channels;
++}
++
+ export function parseUpdateFeed(raw) {
+   if (!raw || typeof raw !== 'object') throw new Error('更新源格式不正确');
+   const latest = normalizeVersion(raw.latest ?? raw.version ?? '');
+-  if (!/^\d+(\.\d+){1,3}$/.test(latest)) throw new Error('更新源缺少有效版本号');
++  if (!VERSION_PATTERN.test(latest)) throw new Error('更新源缺少有效版本号');
+   const notes = Array.isArray(raw.notes)
+     ? raw.notes.map((item) => String(item ?? '').trim()).filter(Boolean)
+     : [];
+@@ -92,9 +142,51 @@ export function parseUpdateFeed(raw) {
+     notes,
+     downloads,
+     notices,
++    channels: parseChannels(raw.channels),
++  };
++}
++
++// 把更新源解析成某个渠道对应的「有效 feed」：更新弹窗、下载与更新清单都直接消费这个结构。
++// - lts：顶层字段（1.13 长期支持版）为准；channels.lts 只做局部覆盖（label / version 等）。
++// - beta：取 channels.beta；缺失时退回顶层，保证旧格式更新源仍可用。
++export function resolveChannelFeed(feed, channel = 'lts') {
++  if (!feed || typeof feed !== 'object') return feed;
++  const id = normalizeChannel(channel) || 'lts';
++  const channelData = feed.channels?.[id];
++  if (id === 'lts') {
++    const mergedDownloads = { ...feed.downloads, ...(channelData?.downloads || {}) };
++    return {
++      ...feed,
++      latest: channelData?.version || feed.latest,
++      releasedAt: channelData?.releasedAt || feed.releasedAt,
++      title: channelData?.title || feed.title,
++      notes: channelData?.notes?.length ? channelData.notes : feed.notes,
++      downloads: mergedDownloads,
++      channel: 'lts',
++    };
++  }
++  if (!channelData) return { ...feed, channel: id };
++  return {
++    ...feed,
++    latest: channelData.version,
++    releasedAt: channelData.releasedAt || feed.releasedAt,
++    title: channelData.title || `拾遗错题本 ${channelData.version}`,
++    notes: channelData.notes || [],
++    downloads: channelData.downloads || {},
++    channel: 'beta',
+   };
+ }
+ 
++export function getUpdateChannel() {
++  return normalizeChannel(loadUpdateMemory().channel) || defaultChannelFor(APP_VERSION);
++}
++
++export function setUpdateChannel(channel) {
++  const next = normalizeChannel(channel) || defaultChannelFor(APP_VERSION);
++  saveUpdateMemory({ channel: next });
++  return next;
++}
++
+ export function filterActiveNotices(notices, { seen = [], version = APP_VERSION, now = Date.now() } = {}) {
+   const seenSet = new Set(seen || []);
+   return (notices || []).filter((notice) => {
+@@ -138,6 +230,7 @@ export function loadUpdateMemory() {
+     dismissedUpdate: '',
+     notifiedUpdate: '',
+     lastCheckAt: 0,
++    channel: '',
+   };
+   try {
+     if (typeof localStorage === 'undefined') return empty;
+@@ -148,6 +241,7 @@ export function loadUpdateMemory() {
+       dismissedUpdate: String(parsed.dismissedUpdate || ''),
+       notifiedUpdate: String(parsed.notifiedUpdate || ''),
+       lastCheckAt: Number(parsed.lastCheckAt) || 0,
++      channel: normalizeChannel(parsed.channel),
+     };
+   } catch {
+     return empty;
+@@ -166,15 +260,20 @@ export function saveUpdateMemory(patch = {}) {
+   return next;
+ }
+ 
+-export async function checkForUpdates({ currentVersion = APP_VERSION, urls, timeout = 8000, now = Date.now() } = {}) {
+-  const { feed, source } = await fetchUpdateFeed({ urls, timeout });
++export async function checkForUpdates({ currentVersion = APP_VERSION, urls, timeout = 8000, now = Date.now(), channel } = {}) {
++  const { feed: baseFeed, source } = await fetchUpdateFeed({ urls, timeout });
+   const memory = loadUpdateMemory();
++  const activeChannel = normalizeChannel(channel) || normalizeChannel(memory.channel) || defaultChannelFor(currentVersion);
++  const feed = resolveChannelFeed(baseFeed, activeChannel);
+   return {
+     feed,
++    channel: activeChannel,
+     source,
+     currentVersion,
+     checkedAt: new Date(now).toISOString(),
+     hasUpdate: isNewerVersion(feed.latest, currentVersion),
+-    notices: filterActiveNotices(feed.notices, { seen: memory.seenNotices, version: currentVersion, now }),
++    // 当前版本高于所选渠道（例如测试版用户切回 LTS）：不提示更新，设置页会提供 LTS 安装包下载
++    isDowngrade: isNewerVersion(currentVersion, feed.latest),
++    notices: filterActiveNotices(baseFeed.notices, { seen: memory.seenNotices, version: currentVersion, now }),
+   };
+ }
+diff --git a/src/styles.css b/src/styles.css
+index 0605d78..b5f3159 100644
+--- a/src/styles.css
++++ b/src/styles.css
+@@ -3369,3 +3369,40 @@ input[type="date"] { color-scheme: light; }
+   .key-tutorial__head .btn { width: 100%; justify-content: center; }
+   .key-channel-notice { padding: 10px 12px; }
+ }
++
++/* 1.13.1 LTS：更新渠道选择 */
++.update-channel {
++  margin: 10px 20px 4px;
++  padding: 12px 14px;
++  border: 1px solid var(--line-soft);
++  border-radius: 16px;
++  background: var(--panel-soft);
++}
++.update-channel__row {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 12px;
++  flex-wrap: wrap;
++}
++.update-channel__text strong { display: block; font-size: 13px; color: var(--ink); }
++.update-channel__text p { margin: 3px 0 0; font-size: 10.5px; line-height: 1.6; color: var(--muted); }
++.update-channel__actions { display: flex; gap: 8px; flex-wrap: wrap; }
++.update-channel__note {
++  display: flex;
++  gap: 7px;
++  align-items: flex-start;
++  margin-top: 10px;
++  padding-top: 10px;
++  border-top: 1px solid var(--line-soft);
++  color: var(--muted);
++  font-size: 10.5px;
++  line-height: 1.7;
++}
++.update-channel__note svg { flex: 0 0 auto; margin-top: 2px; color: var(--accent); }
++.update-channel__note p { margin: 0; }
++@media (max-width: 720px) {
++  .update-channel { margin-left: 15px; margin-right: 15px; }
++  .update-channel__actions { width: 100%; }
++  .update-channel__actions .btn { flex: 1 1 auto; justify-content: center; }
++}
+diff --git a/src/views/Settings.jsx b/src/views/Settings.jsx
+index b9f5b69..3a4bf10 100644
+--- a/src/views/Settings.jsx
++++ b/src/views/Settings.jsx
+@@ -17,7 +17,7 @@ import {
+   testAIConnection,
+ } from '../lib/ai.js';
+ import ApiKeyTutorial, { ApiChannelNotice } from '../components/ApiKeyTutorial.jsx';
+-import { APP_VERSION, RELEASES_PAGE } from '../lib/updates.js';
++import { APP_VERSION, RELEASES_PAGE, compareVersions, downloadLinksFor, getUpdateChannel, setUpdateChannel } from '../lib/updates.js';
+ import { isBuiltinGlmOcrToken } from '../lib/glmocr.js';
+ import { formatDate } from '../lib/format.js';
+ import { syncHealth } from '../lib/sync.js';
+@@ -55,6 +55,7 @@ export default function Settings({
+   const [syncMessage, setSyncMessage] = useState('');
+   const [syncOk, setSyncOk] = useState(true);
+   const [confirm, setConfirm] = useState(null);
++  const [updateChannel, setUpdateChannelState] = useState(() => getUpdateChannel());
+   const fileRef = useRef(null);
+ 
+   useEffect(() => {
+@@ -65,6 +66,20 @@ export default function Settings({
+   // 内置 GLM-OCR 服务密钥仍不可通过「显示」查看；用户自己的 Key 可正常查看
+   const usingBuiltinGlmToken = isBuiltinGlmOcrToken(draft.ai?.glmocrToken);
+ 
++  // 更新渠道：LTS（1.13 长期支持）/ Beta 测试版
++  const feedInfo = updateState?.info?.feed;
++  const channelMeta = feedInfo?.channels || {};
++  const ltsVersion = channelMeta.lts?.version || '1.13.1';
++  const betaVersion = channelMeta.beta?.version || '';
++
++  function changeChannel(next) {
++    if (next === updateChannel) return;
++    const saved = setUpdateChannel(next);
++    setUpdateChannelState(saved);
++    onToast?.({ type: 'info', message: saved === 'beta' ? '已切换到 Beta 测试版渠道' : '已切换到稳定版 LTS 渠道' });
++    onCheckUpdate?.();
++  }
++
+   function patch(section, key, value) {
+     setDraft((prev) => ({
+       ...prev,
+@@ -839,6 +854,33 @@ export default function Settings({
+                 <span>当前 v{appVersion}</span>
+               </div>
+             </header>
++            <div className="update-channel">
++              <div className="update-channel__row">
++                <div className="update-channel__text">
++                  <strong>更新渠道</strong>
++                  <p>LTS 只收稳定版（1.13 长期支持）；Beta 可尝鲜测试版，随时可切回 LTS。</p>
++                </div>
++                <div className="update-channel__actions">
++                  <Button size="sm" variant={updateChannel === 'lts' ? 'primary' : 'secondary'} onClick={() => changeChannel('lts')}>
++                    稳定版 LTS（{ltsVersion}）
++                  </Button>
++                  <Button size="sm" variant={updateChannel === 'beta' ? 'primary' : 'secondary'} onClick={() => changeChannel('beta')}>
++                    Beta 测试版{betaVersion ? `（${betaVersion}）` : ''}
++                  </Button>
++                </div>
++              </div>
++              {updateChannel === 'beta' && (
++                <div className="update-channel__note">
++                  <Icon name="sparkles" size={14} />
++                  <div>
++                    <p>
++                      已选择 Beta 测试版渠道：检查更新后会提示升级到{betaVersion ? ` v${betaVersion}` : '最新测试版'}；
++                      测试版可能不稳定，错题与设置仍保存在本机，随时可切回 LTS。不想继续测试时，切回 LTS 即可。
++                    </p>
++                  </div>
++                </div>
++              )}
++            </div>
+             <div className="ai-toggle-row">
+               <Switch
+                 checked={draft.updates?.autoCheck !== false}
+@@ -866,7 +908,9 @@ export default function Settings({
+                   <Icon name={updateState.info.hasUpdate ? 'sparkles' : 'checkCircle'} size={14} />
+                   {updateState.info.hasUpdate
+                     ? `发现新版本 v${updateState.info.feed.latest}，点顶部「立即更新」即可升级`
+-                    : `已是最新版本 v${appVersion}`}
++                    : updateChannel === 'beta'
++                      ? `已是最新 Beta 版本 v${appVersion}`
++                      : `已是最新 LTS 版本 v${appVersion}`}
+                 </span>
+               )}
+               {updateState?.error && (
+@@ -886,7 +930,7 @@ export default function Settings({
+               </div>
+             )}
+             <p className="security-note">
+-              <Icon name="info" size={14} /> 更新源：自建服务器 updates.json 与 /releases/latest/（服务器只保留最新版本安装包）；检查更新不会上传本机数据。
++              <Icon name="info" size={14} /> 更新源：自建服务器 updates.json；LTS 稳定版长期保留在 /releases/latest/，Beta 测试版在 /releases/beta/。检查更新不会上传本机数据。
+             </p>
+           </section>
+ 
+diff --git a/updates.json b/updates.json
+index 9e6c425..2480493 100644
+--- a/updates.json
++++ b/updates.json
+@@ -1,18 +1,18 @@
+ {
+-  "latest": "1.13",
+-  "releasedAt": "2026-12-27",
+-  "title": "拾遗错题本 1.13",
++  "latest": "1.13.1",
++  "releasedAt": "2027-01-01",
++  "title": "拾遗错题本 1.13.1（LTS 维护版）",
+   "notes": [
+-    "暂时关闭内置公共 API 体验通道：删除客户端内置体验 Key，AI 分析、错题精讲、7 天计划与识图改为填入自己的 API Key；首次引导与设置页新增完整获取教程（DeepSeek 推荐，另有智谱 GLM、通义千问、Moonshot、OpenAI、自定义/本地模型），含官方入口、分步操作与计费/安全提示。旧版本保存过的内置体验 Key 升级后会自动清空，自己的 Key 保持不变。",
+-    "组卷打印「从错题库选题」优化：默认按最新录入排序，可选最早录入 / 重要度 / 难度 / 待复盘优先；新增近 7/30/90 天与未复盘/今日到期/已收藏快捷筛选，知识点 / 难度 / 错因 / 星级更多筛选；行内显示录入时间与复盘状态，可直接打开题目详情；支持全选当前筛选结果与已选题目按录入时间重排。",
+-    "版本号 1.13：在线识图只允许最新版本，1.12 及更早版本会被服务端停用并提示更新（HTTP 426），1.13 客户端发现新版本会弹出强制更新窗口。错题、设置、AI 结果缓存与更新源保持不变。"
++    "1.13.1 是 1.13 长期支持版（LTS）的维护更新：新增「更新渠道」选择，可在「设置 → 版本与更新」里选择「稳定版 LTS」或「Beta 测试版」。LTS 用户默认继续留在 1.13 LTS，不会被推送测试版；想尝鲜可切到 Beta 一键升级到 1.14beta。",
++    "本维护更新只包含更新渠道与更新器适配，界面、错题 / 成绩 / 作文数据结构、打印版式与 1.13 完全一致；覆盖安装不会丢数据。1.13 及 1.13.1 依然作为长期支持版保留。",
++    "自 1.13 起在线识图只允许 LTS（1.13 系列）与 Beta 测试版：1.12 及更早、1.13-beta 仍会收到 426 并提示更新；1.13 / 1.13.1 与 Beta 测试版正常使用识图。"
+   ],
+   "downloads": {
+     "releasePage": "http://221.204.237.61/releases/latest/",
+-    "macos": "http://221.204.237.61/releases/latest/Shiyi-1.13-macOS-x64.dmg",
+-    "macosZip": "http://221.204.237.61/releases/latest/Shiyi-1.13-macOS-x64.zip",
+-    "windows": "http://221.204.237.61/releases/latest/Shiyi-1.13-Windows-x64.zip",
+-    "android": "http://221.204.237.61/releases/latest/Shiyi-1.13-android.apk"
++    "macos": "http://221.204.237.61/releases/latest/Shiyi-1.13.1-macOS-x64.dmg",
++    "macosZip": "http://221.204.237.61/releases/latest/Shiyi-1.13.1-macOS-x64.zip",
++    "windows": "http://221.204.237.61/releases/latest/Shiyi-1.13.1-Windows-x64.zip",
++    "android": "http://221.204.237.61/releases/latest/Shiyi-1.13.1-android.apk"
+   },
+   "notices": [
+     {
+@@ -38,6 +38,43 @@
+       "level": "warning",
+       "minVersion": "1.13",
+       "expiresAt": "2027-06-30"
++    },
++    {
++      "id": "v1.14beta-optin-2027-01-01",
++      "title": "1.14 测试版开放尝鲜，1.13 长期支持版（LTS）继续保留",
++      "body": "1.13 作为长期支持版（LTS）继续保留：不会被强制升级到测试版，在线识图、云端更新与现有数据照常可用。\n想尝鲜 1.14 的界面改版、讲题台与匿名统计等新功能，可点下方「查看详情」进入 beta 目录下载 1.14beta 覆盖安装（数据保留）；安装后在「设置 → 版本与更新 → 更新渠道」可随时选择「Beta 测试版」或「稳定版 LTS（1.13）」。\n测试版可能不稳定，升级前建议先在设置里导出备份。",
++      "level": "info",
++      "url": "http://221.204.237.61/releases/beta/1.14beta/",
++      "minVersion": "1.13",
++      "maxVersion": "1.13",
++      "expiresAt": "2027-12-31"
++    }
++  ],
++  "channels": {
++    "lts": {
++      "label": "稳定版 LTS",
++      "version": "1.13.1"
++    },
++    "beta": {
++      "label": "Beta 测试版",
++      "version": "1.14beta",
++      "releasedAt": "2027-01-01",
++      "title": "拾遗错题本 1.14beta（测试版）",
++      "notes": [
++        "界面改版：墨色 + 单一靛蓝强调色的简约配色，克制的毛玻璃与微动效，全站小字号整体放大；悬停扫光与导航动效方向修正，去掉高开销模糊，滚动与切页更流畅；应用图标重新设计。",
++        "新增「讲题台」（侧边栏「教师工具 · 试用版」）：教师可录入试卷与错题、按答错人数与最近权重生成讲题优先级建议，支持手动调序、必讲 / 选入讲稿 / 暂时移除、讲解草稿与 AI 草稿（需自带 API Key，标注需教师核对）、讲稿预览打印；可载入虚构演示班级试用。",
++        "更新渠道：可在「设置 → 版本与更新 → 更新渠道」选择「稳定版 LTS（1.13）」或「Beta 测试版」；1.13 作为长期支持版继续保留，不会被强制升级到测试版；Beta 用户可随时切回 LTS 并下载 1.13 安装包。",
++        "匿名使用统计：默认开启，可在「设置 → 本地数据与备份」关闭；仅上报随机安装标识、版本与平台，用于统计 OCR 调用、活跃设备与留存，不含账号、题目、图片或成绩。",
++        "1.14beta 在线识图已在服务端放行（1.13 与 Beta 版均可用），识图请求与更新检查会携带匿名统计字段；独立「拾遗控制台」可查看 OCR 次数。",
++        "功能、数据结构、打印版式与 1.13 兼容，覆盖安装不会丢数据；测试版可能不稳定，升级前建议先导出备份。"
++      ],
++      "downloads": {
++        "releasePage": "http://221.204.237.61/releases/beta/1.14beta/",
++        "macos": "http://221.204.237.61/releases/beta/1.14beta/Shiyi-1.14beta-macOS-x64.dmg",
++        "macosZip": "http://221.204.237.61/releases/beta/1.14beta/Shiyi-1.14beta-macOS-x64.zip",
++        "windows": "http://221.204.237.61/releases/beta/1.14beta/Shiyi-1.14beta-Windows-x64.zip",
++        "android": "http://221.204.237.61/releases/beta/1.14beta/Shiyi-1.14beta-android.apk"
++      }
+     }
+-  ]
++  }
+ }

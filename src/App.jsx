@@ -12,6 +12,7 @@ import Essays from './views/Essays.jsx';
 import Checkin from './views/Checkin.jsx';
 import Settings from './views/Settings.jsx';
 import Modeling from './views/Modeling.jsx';
+import TeachPlan from './views/TeachPlan.jsx';
 import EntryModal from './components/EntryModal.jsx';
 import QuestionDrawer from './components/QuestionDrawer.jsx';
 import AIModal from './components/AIModal.jsx';
@@ -35,6 +36,7 @@ import { runInAppUpdate } from './lib/updater.js';
 import { activeSubjectsFor, normalizeElectives } from './data/taxonomy.js';
 import { normalizeModelingSettings } from './lib/modeling/config.js';
 import { normalizeN1 } from './lib/modeling/n1.js';
+import { createEmptyTeach } from './lib/teach.js';
 
 const PRIMARY_NAV = [
   { id: 'dashboard', label: '总览', short: '总览', icon: 'home' },
@@ -51,10 +53,14 @@ const MORE_NAV = [
   { id: 'checkin', label: '学习签到', short: '签到', icon: 'flame' },
 ];
 
-const NAV = [...PRIMARY_NAV, ...MORE_NAV];
+const TEACH_NAV = [
+  { id: 'teach', label: '讲题台', short: '讲题', icon: 'target' },
+];
+
+const NAV = [...PRIMARY_NAV, ...MORE_NAV, ...TEACH_NAV];
 const MOBILE_PRIMARY_NAV = PRIMARY_NAV.filter((item) => item.id !== 'paper');
-const MOBILE_MORE_NAV = [...PRIMARY_NAV.filter((item) => item.id === 'paper'), ...MORE_NAV];
-const MOBILE_MORE_ROUTES = new Set(['paper', ...MORE_NAV.map((item) => item.id)]);
+const MOBILE_MORE_NAV = [...PRIMARY_NAV.filter((item) => item.id === 'paper'), ...MORE_NAV, ...TEACH_NAV];
+const MOBILE_MORE_ROUTES = new Set(['paper', ...MORE_NAV.map((item) => item.id), ...TEACH_NAV.map((item) => item.id)]);
 const MORE_SHEET_DESC = {
   paper: '选题、排版、打印与导出 PDF',
   analysis: '薄弱知识点与掌握度',
@@ -62,6 +68,7 @@ const MORE_SHEET_DESC = {
   exams: '历次成绩与考试安排',
   checkin: '录题签到、连续天数与里程碑',
   settings: 'AI、选科与数据备份',
+  teach: '讲题优先级、讲解草稿与打印（教师试用）',
 };
 
 const VALID_ROUTES = new Set([...NAV.map((n) => n.id), 'settings']);
@@ -101,6 +108,7 @@ export default function App() {
   const exams = db.exams || [];
   const examPlan = db.examPlan || [];
   const essays = db.essays || [];
+  const teach = useMemo(() => db.teach || createEmptyTeach(), [db.teach]);
   const detailQuestion = questions.find((q) => q.id === detailId) || null;
   const selectedPaperQuestions = paperIds.map((id) => questions.find((q) => q.id === id)).filter(Boolean);
   const due = useMemo(() => dueQuestions(questions), [questions]);
@@ -230,7 +238,12 @@ export default function App() {
         if (result.hasUpdate) {
           showToast({ type: 'info', message: `发现新版本 v${result.feed.latest}，点顶部「立即更新」即可安装` });
         } else {
-          showToast({ type: 'success', message: `已是最新版本 v${APP_VERSION}` });
+          showToast({
+            type: 'success',
+            message: result.isDowngrade
+              ? `当前 v${APP_VERSION} 高于 LTS 稳定版 v${result.feed.latest}，LTS 渠道不推送测试更新`
+              : `已是最新版本 v${APP_VERSION}`,
+          });
         }
       } else if (result.hasUpdate || result.notices.length > 0) {
         const firstNotice = result.notices[0];
@@ -488,6 +501,13 @@ export default function App() {
     setDb((prev) => ({
       ...prev,
       settings: { ...prev.settings, paper: { ...prev.settings.paper, ...patch } },
+    }));
+  }
+
+  function updateTeach(updater) {
+    setDb((prev) => ({
+      ...prev,
+      teach: typeof updater === 'function' ? updater(prev.teach || createEmptyTeach()) : updater,
     }));
   }
 
@@ -884,6 +904,9 @@ export default function App() {
 
   return (
     <div className="app">
+      <div className="aurora" aria-hidden="true">
+        <i /><i /><i /><i />
+      </div>
       <aside className="sidebar">
         <button type="button" className="brand" onClick={() => navigate('dashboard')}>
           <span className="brand__seal">拾</span>
@@ -892,6 +915,7 @@ export default function App() {
             <em>高三全科错题本</em>
           </span>
         </button>
+        <div className="sidebar__ver">{APP_VERSION}</div>
 
         <Button icon="plus" className="sidebar__add" onClick={() => openEntry()}>录入错题</Button>
 
@@ -912,6 +936,8 @@ export default function App() {
             </span>
           </button>
           {moreOpen && <div className="side-nav__sub">{MORE_NAV.map(renderSideNavItem)}</div>}
+          <span className="side-nav__label side-nav__label--second">教师工具</span>
+          {TEACH_NAV.map(renderSideNavItem)}
           <span className="side-nav__label side-nav__label--second">配置</span>
           <button
             type="button"
@@ -1090,6 +1116,14 @@ export default function App() {
             onAI={openAI}
             onNavigate={navigate}
             onAdd={() => openEntry()}
+          />
+        )}
+        {activeRoute === 'teach' && (
+          <TeachPlan
+            teach={teach}
+            onChangeTeach={updateTeach}
+            ai={settings.ai}
+            onToast={showToast}
           />
         )}
         {activeRoute === 'settings' && (

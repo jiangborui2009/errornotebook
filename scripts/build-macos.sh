@@ -13,6 +13,12 @@ fi
 export PATH="$(dirname "$NODE_BIN"):$PATH"
 export ELECTRON_MIRROR="${ELECTRON_MIRROR:-https://npmmirror.com/mirrors/electron/}"
 
+# 版本号默认取 package.json（可用 VERSION=1.14beta ./scripts/build-macos.sh 覆盖）；
+# BUNDLE_VERSION 去掉 beta 等后缀，供 Electron 应用包元数据使用。
+VERSION="${VERSION:-$("$NODE_BIN" -p "require('./package.json').version")}"
+BUNDLE_VERSION="$(printf '%s' "$VERSION" | sed -E 's/[^0-9.].*$//')"
+echo "打包版本：${VERSION}（应用包元数据 ${BUNDLE_VERSION}）"
+
 echo "[1/6] 运行冒烟测试"
 "$NODE_BIN" scripts/smoke.mjs
 
@@ -41,11 +47,11 @@ cp electron/main.cjs release/mac/electron/main.cjs
 cp electron/preload.cjs release/mac/electron/preload.cjs
 cp -R dist release/mac/dist
 find release/mac -name ".DS_Store" -delete
-cat > release/mac/package.json <<'EOF'
+cat > release/mac/package.json <<EOF
 {
   "name": "shiyi-wrongbook",
   "productName": "拾遗错题本",
-  "version": "1.13",
+  "version": "${BUNDLE_VERSION}",
   "description": "拾遗 · 高三全科错题本",
   "main": "electron/main.cjs",
   "author": "拾遗",
@@ -57,7 +63,7 @@ EOF
   --out=release/macos --overwrite \
   --icon=build/icon.icns \
   --app-bundle-id=com.shiyi.wrongbook \
-  --app-version=1.13 --build-version=1.13 \
+  --app-version="$BUNDLE_VERSION" --build-version="$BUNDLE_VERSION" \
   --app-category-type=public.app-category.education \
   --asar
 
@@ -71,30 +77,30 @@ codesign --verify --deep --strict "$APP"
 
 echo "[5/6] 生成 DMG"
 rm -rf release/dmg
-mkdir -p release/dmg release/v1.13
+mkdir -p release/dmg "release/v${VERSION}"
 ditto "$APP" "release/dmg/拾遗错题本.app"
 ln -s /Applications release/dmg/Applications
-cat > "release/dmg/使用说明.txt" <<'EOF'
-拾遗 · 高三全科错题本 1.13（macOS 版）
+cat > "release/dmg/使用说明.txt" <<EOF
+拾遗 · 高三全科错题本 ${VERSION}（macOS 版）
 
-1. 如果已经装过旧版：打开旧版 App，顶部横幅会出现「发现新版本」，点「立即更新并重启」即可自动下载、安装并重启；也可以先完全退出旧版 App，再把「拾遗错题本.app」拖到左边的 Applications 文件夹覆盖安装。数据都会保留。
+1. 如果已经装过旧版：先完全退出旧版 App，再把「拾遗错题本.app」拖到左边的 Applications 文件夹覆盖安装。数据都会保留。
 2. 第一次打开如果提示“无法验证开发者”，请在 Finder 里右键 App → 打开 → 再点“打开”。
 3. 数据保存在本机 IndexedDB，卸载 App 不会自动删除数据；重要数据请在「设置 → 导出备份」里定期备份。
-4. 组卷打印「从错题库选题」支持按录入时间排序、近 7/30/90 天与未复盘/今日到期/已收藏快捷筛选、知识点/难度/错因/星级更多条件、题目详情预览（不离开选题）与已选题目按录入时间重排；同一张照片自动分题后仍会逐题载入完整表单核对修改。
+4. 本版本是界面改版测试版：简约配色（墨色 + 单一强调色）搭配大面积毛玻璃，并加入克制的微动效；功能、数据结构与打印版式和正式版一致，升级不会丢数据。
 5. 内置公共 API 体验通道已暂时关闭：请在首次引导或「设置 → AI 大模型接入」填入自己的 API Key（DeepSeek 等，页面附获取教程）；填写并启用 AI 后，识图默认使用自建 GLM-OCR，无需另外申请识图 Key。
 6. 本版本适用于 Intel Mac（x64）。离线 OCR 已内置，首次识别需加载语言包。
 7. 跨端同步：在 Mac 上双击项目里的 sync-server/启动同步服务.command，把地址和密钥填到「设置 → 跨端同步」。
 
 打印：在「组卷打印」里选好题目 → 打印 / 导出 PDF → 在系统打印窗口选择“存储为 PDF”。
 EOF
-hdiutil create -volname "拾遗错题本" -srcfolder release/dmg -ov -format UDZO "release/v1.13/拾遗错题本-1.13-macOS-x64.dmg" >/dev/null
+hdiutil create -volname "拾遗错题本" -srcfolder release/dmg -ov -format UDZO "release/v${VERSION}/拾遗错题本-${VERSION}-macOS-x64.dmg" >/dev/null
 
 echo "[6/6] 生成 ZIP"
-ditto -c -k --sequesterRsrc --keepParent "$APP" "release/v1.13/拾遗错题本-1.13-macOS-x64.zip"
+ditto -c -k --sequesterRsrc --keepParent "$APP" "release/v${VERSION}/拾遗错题本-${VERSION}-macOS-x64.zip"
 
 # 清理打包中间目录，release/ 只保留成品与旧版归档
 rm -rf release/mac release/macos release/dmg
 
 echo "完成："
-echo "  release/v1.13/拾遗错题本-1.13-macOS-x64.dmg"
-echo "  release/v1.13/拾遗错题本-1.13-macOS-x64.zip"
+echo "  release/v${VERSION}/拾遗错题本-${VERSION}-macOS-x64.dmg"
+echo "  release/v${VERSION}/拾遗错题本-${VERSION}-macOS-x64.zip"

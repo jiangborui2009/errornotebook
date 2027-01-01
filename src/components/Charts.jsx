@@ -17,8 +17,8 @@ export function RadarChart({ items = [], size = 320, max = 100, showLabels = tru
     <svg className={`radar ${className}`} viewBox={`0 0 ${size} ${size}`} role="img" aria-label="能力雷达图">
       <defs>
         <linearGradient id="radarFill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#2E5E7E" stopOpacity="0.28" />
-          <stop offset="100%" stopColor="#2E5E7E" stopOpacity="0.07" />
+          <stop offset="0%" stopColor="#4457D6" stopOpacity="0.26" />
+          <stop offset="100%" stopColor="#4457D6" stopOpacity="0.05" />
         </linearGradient>
       </defs>
       {rings.map((ring) => {
@@ -27,20 +27,20 @@ export function RadarChart({ items = [], size = 320, max = 100, showLabels = tru
           <polygon
             key={ring}
             points={pts.map(([x, y]) => `${x},${y}`).join(' ')}
-            fill={ring === 1 ? '#FBF9F4' : 'none'}
-            stroke="#DDD6C8"
+            fill={ring === 1 ? '#FFFFFF' : 'none'}
+            stroke="#E3E7EF"
             strokeWidth={ring === 1 ? 1.1 : 0.7}
           />
         );
       })}
       {items.map((item, i) => {
         const [x, y] = point(i, radius);
-        return <line key={item.label} x1={cx} y1={cy} x2={x} y2={y} stroke="#DDD6C8" strokeWidth="0.7" />;
+        return <line key={item.label} x1={cx} y1={cy} x2={x} y2={y} stroke="#E3E7EF" strokeWidth="0.7" />;
       })}
-      <polygon points={polygon} fill="url(#radarFill)" stroke="#2E5E7E" strokeWidth="1.6" strokeLinejoin="round" />
+      <polygon points={polygon} fill="url(#radarFill)" stroke="#4457D6" strokeWidth="1.6" strokeLinejoin="round" />
       {dataPoints.map(([x, y], i) => (
         <g key={items[i].label}>
-          <circle cx={x} cy={y} r={i === weakIndex ? 5.2 : 3.2} fill={i === weakIndex ? '#B24A33' : '#2E5E7E'} stroke="#FBF9F4" strokeWidth="1.4">
+          <circle cx={x} cy={y} r={i === weakIndex ? 5.2 : 3.2} fill={i === weakIndex ? '#D64545' : '#4457D6'} stroke="#FFFFFF" strokeWidth="1.4">
             <title>{`${items[i].label}：${items[i].value} 分`}</title>
           </circle>
         </g>
@@ -93,15 +93,15 @@ export function TrendChart({ data = [], height = 220, className = '', showAdded 
       <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="复盘趋势图">
         <defs>
           <linearGradient id={`area-${id}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#2E5E7E" stopOpacity="0.18" />
-            <stop offset="100%" stopColor="#2E5E7E" stopOpacity="0.01" />
+            <stop offset="0%" stopColor="#4457D6" stopOpacity="0.18" />
+            <stop offset="100%" stopColor="#4457D6" stopOpacity="0.01" />
           </linearGradient>
         </defs>
         {[0, 25, 50, 75, 100].map((tick) => {
           const y = pad.top + innerH - (tick / 100) * innerH;
           return (
             <g key={tick}>
-              <line x1={pad.left} y1={y} x2={width - pad.right} y2={y} stroke="#E6E0D5" strokeWidth="0.8" strokeDasharray={tick === 0 ? '0' : '3 4'} />
+              <line x1={pad.left} y1={y} x2={width - pad.right} y2={y} stroke="#E6E9EF" strokeWidth="0.8" strokeDasharray={tick === 0 ? '0' : '3 4'} />
               <text x={pad.left - 9} y={y + 3.5} textAnchor="end" className="chart-tick">{tick}</text>
             </g>
           );
@@ -116,7 +116,7 @@ export function TrendChart({ data = [], height = 220, className = '', showAdded 
               width={barW}
               height={h}
               rx="2"
-              fill="#D7C7AF"
+              fill="#CBD3E1"
               opacity="0.55"
             >
               <title>{`${p.label}：新增 ${p.added || 0} 题`}</title>
@@ -124,12 +124,12 @@ export function TrendChart({ data = [], height = 220, className = '', showAdded 
           );
         })}
         {area && <path d={area} fill={`url(#area-${id})`} />}
-        {validPoints.length > 1 && <path d={path} fill="none" stroke="#2E5E7E" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />}
+        {validPoints.length > 1 && <path d={path} fill="none" stroke="#4457D6" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />}
         {points.map((p) => (
           <g key={`point-${p.label}`}>
             {p.y != null ? (
               <>
-                <circle cx={p.x} cy={p.y} r="4" fill="#FBF9F4" stroke="#2E5E7E" strokeWidth="2">
+                <circle cx={p.x} cy={p.y} r="4" fill="#FFFFFF" stroke="#4457D6" strokeWidth="2">
                   <title>{`${p.label}：复盘正确率 ${p.accuracy}%`}</title>
                 </circle>
                 <text x={p.x} y={p.y - 10} textAnchor="middle" className="chart-value">{p.accuracy}%</text>
@@ -158,11 +158,11 @@ export function Donut({ items = [], size = 180, thickness = 22, centerLabel, cen
   const r = (size - thickness) / 2;
   const c = size / 2;
   const circumference = 2 * Math.PI * r;
-  const colors = ['#B24A33', '#2E5E7E', '#9A682D', '#567544', '#655687', '#6F7D80'];
+  const colors = ['#4457D6', '#6C7EE0', '#97A5EA', '#BCC5F2', '#8A94A8', '#C6CCD9'];
   return (
     <div className="donut-wrap" style={{ width: size }}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label="错因分布">
-        <circle cx={c} cy={c} r={r} fill="none" stroke="#EDE8DF" strokeWidth={thickness} />
+        <circle cx={c} cy={c} r={r} fill="none" stroke="#E6E9EF" strokeWidth={thickness} />
         {items.map((item, i) => {
           const frac = total ? item.count / total : 0;
           const dash = frac * circumference;
@@ -207,7 +207,7 @@ export function MiniBars({ data = [], height = 60 }) {
   );
 }
 
-export function HorizontalBars({ items = [], max, color = '#2E5E7E' }) {
+export function HorizontalBars({ items = [], max, color = '#4457D6' }) {
   const top = max || Math.max(1, ...items.map((i) => i.value));
   return (
     <div className="hbar-list">

@@ -1,6 +1,7 @@
 // GLM-OCR 自建服务客户端（拾遗 1.0.9：请求携带客户端版本号，服务端只对最新版本开放识图）
 // 服务端：自建服务器上的 GLM-OCR（版面分析 + OCR），经 nginx 网关以 Bearer Token 暴露。
 import { APP_VERSION } from './updates.js';
+import { telemetryHeaders } from './deviceId.js';
 
 export const GLMOCR_DEFAULT_URL = 'http://221.204.237.61/glmocr/parse';
 export const GLMOCR_VERSION_HEADER = 'X-Shiyi-Version';
@@ -200,6 +201,8 @@ export function glmOcrRequestHeaders(token, target = '') {
     'Content-Type': 'application/json',
     Authorization: `Bearer ${token}`,
     [GLMOCR_VERSION_HEADER]: APP_VERSION,
+    // 1.14beta：附带匿名安装标识与平台（可在设置里关闭），仅用于统计活跃设备
+    ...telemetryHeaders(),
   };
   if (target) headers['X-Shiyi-Target'] = target;
   return headers;

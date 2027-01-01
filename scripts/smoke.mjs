@@ -48,8 +48,26 @@ import {
   isNewerVersion,
   loadUpdateMemory,
   parseUpdateFeed,
+  resolveChannelFeed,
+  defaultChannelFor,
+  normalizeChannel,
+  getUpdateChannel,
+  setUpdateChannel,
+  UPDATE_CHANNELS,
   saveUpdateMemory,
 } from '../src/lib/updates.js';
+import {
+  DEVICE_HEADER,
+  INSTALL_ID_KEY,
+  PLATFORM_HEADER,
+  TELEMETRY_KEY,
+  appendTelemetryParams,
+  detectClientPlatform,
+  getInstallId,
+  isTelemetryEnabled,
+  setTelemetryEnabled,
+  telemetryHeaders,
+} from '../src/lib/deviceId.js';
 import {
   aiCacheStats,
   clearAICache,
@@ -68,6 +86,34 @@ import { latexToText } from '../src/lib/latex.js';
 import { mergeSnapshots } from '../src/lib/sync.js';
 import { validateImport } from '../src/lib/storage.js';
 import { checkinStats, monthCalendar } from '../src/lib/checkins.js';
+import {
+  RECENT_WEIGHTS,
+  WEIGHT_RECENT,
+  WEIGHT_WRONG,
+  addPaper,
+  buildScriptHtml,
+  buildSelectionDiff,
+  computeRows,
+  createEmptyDraft,
+  createEmptyTeach,
+  displayRows,
+  mergeDemoTeach,
+  moveInOrder,
+  normalizeNumber,
+  normalizeStudentKey,
+  normalizeTeach,
+  numberDistribution,
+  parseRoster,
+  removePaper,
+  scriptSections,
+  selectedRows,
+  stripDemoTeach,
+  updateItem,
+  upsertItem,
+  validateItemInput,
+} from '../src/lib/teach.js';
+import { canGenerateDraft, parseDraftResponse } from '../src/lib/teachAI.js';
+import { DEMO_CLASS_NAME, demoTeachSnapshot } from '../src/data/teachDemo.js';
 import { buildEssayHtml, countEssayChars, essayTitle } from '../src/lib/essay.js';
 import {
   CRITERIA_IDS,
@@ -489,13 +535,15 @@ const PKG_VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import
 const feedRaw = JSON.parse(fs.readFileSync(new URL('../updates.json', import.meta.url), 'utf8'));
 const feed = parseUpdateFeed(feedRaw);
 assert.equal(APP_VERSION, PKG_VERSION, 'APP_VERSION 应与 package.json 版本一致');
-if (String(APP_VERSION).includes('-')) {
+if (String(APP_VERSION).includes('-') || /beta/i.test(String(APP_VERSION))) {
   assert.ok(isNewerVersion(APP_VERSION, feed.latest), '测试版应比线上正式版新，但不写入 updates.json');
   assert.equal(isNewerVersion(feed.latest, APP_VERSION), false, '线上正式版不应被测试版判定为有更新');
 } else {
   assert.equal(feed.latest, APP_VERSION, '正式版 updates.json 的 latest 应与 APP_VERSION 一致');
 }
-assert.equal(feed.latest, '1.13', 'updates.json 的 latest 应为 1.13');
+assert.equal(feed.latest, '1.13.1', 'updates.json 顶层 latest 应为 LTS 维护版 1.13.1');
+assert.equal(isNewerVersion(feed.latest, '1.13'), true, '1.13 LTS 应能通过应用内更新升级到 1.13.1');
+assert.equal(isNewerVersion(feed.latest, '1.13.1'), false, '1.13.1 不应被重复提示更新');
 assert.ok(feed.notes.length >= 3, '更新说明应至少 3 条');
 assert.ok(feed.downloads.macos && feed.downloads.macosZip && feed.downloads.windows && feed.downloads.android, '应包含三端下载地址');
 assert.deepEqual(UPDATE_FEED_URLS, ['http://221.204.237.61/updates.json'], '更新源应只使用自建服务器');
@@ -506,6 +554,43 @@ for (const key of ['macos', 'macosZip', 'windows', 'android']) {
   assert.ok(feed.downloads[key].startsWith('http://221.204.237.61/releases/latest/'), `${key} 下载地址应指向自建服务器`);
   assert.ok(feed.downloads[key].includes('1.13'), `${key} 下载地址应包含版本号`);
 }
+// ===== 1.14beta：更新渠道 LTS（1.13 长期保留）+ Beta 测试版 =====
+assert.deepEqual(UPDATE_CHANNELS, ['lts', 'beta']);
+assert.equal(feed.channels.lts && feed.channels.lts.version, '1.13.1', 'LTS 渠道应为 1.13.1');
+assert.equal(feed.channels.beta.version, '1.14beta', 'Beta 渠道应为 1.14beta');
+for (const key of ['macos', 'macosZip', 'windows', 'android']) {
+  assert.ok(
+    feed.channels.beta.downloads[key].startsWith('http://221.204.237.61/releases/beta/1.14beta/'),
+    `Beta 渠道 ${key} 应指向 beta 目录`,
+  );
+  assert.ok(feed.channels.beta.downloads[key].includes('1.14beta'), `Beta 渠道 ${key} 应包含 1.14beta`);
+}
+assert.ok(feed.channels.beta.notes.length >= 3, 'Beta 渠道应包含更新说明');
+const ltsFeed = resolveChannelFeed(feed, 'lts');
+assert.equal(ltsFeed.latest, '1.13.1', 'LTS 渠道应解析到 1.13.1');
+const betaFeed = resolveChannelFeed(feed, 'beta');
+assert.equal(betaFeed.latest, '1.14beta', 'Beta 渠道应解析到 1.14beta');
+assert.equal(betaFeed.channel, 'beta');
+assert.equal(isNewerVersion(betaFeed.latest, '1.13'), true, '1.13 用户选择 Beta 后可升级 1.14beta');
+assert.equal(isNewerVersion(ltsFeed.latest, '1.14beta'), false, 'Beta 用户切回 LTS 不应被提示升级');
+assert.equal(isNewerVersion(betaFeed.latest, '1.13.1'), true, '1.13.1 LTS 用户切到 Beta 后可升级 1.14beta');
+assert.equal(isNewerVersion('1.14beta', ltsFeed.latest), true, 'Beta 版本高于 LTS，可用于提示可回退');
+assert.equal(defaultChannelFor('1.13'), 'lts', '正式版默认 LTS 渠道');
+assert.equal(defaultChannelFor('1.14beta'), 'beta', '测试版默认 Beta 渠道');
+assert.equal(defaultChannelFor('1.15beta'), 'beta');
+assert.equal(normalizeChannel('lts'), 'lts');
+assert.equal(normalizeChannel('beta'), 'beta');
+assert.equal(normalizeChannel('other'), '', '非法渠道应被忽略');
+// 尝鲜公告只应发给 1.13 LTS 用户
+const noticeDay = Date.parse('2027-01-01T12:00:00+08:00');
+assert.ok(
+  filterActiveNotices(feed.notices, { version: '1.13', now: noticeDay }).some((n) => n.id === 'v1.14beta-optin-2027-01-01'),
+  '1.13 应看到 beta 尝鲜公告',
+);
+assert.ok(
+  !filterActiveNotices(feed.notices, { version: '1.14beta', now: noticeDay }).some((n) => n.id === 'v1.14beta-optin-2027-01-01'),
+  '1.14beta 不应看到仅针对 1.13 的公告',
+);
 
 // 1.0.6 应用内更新：平台选择与按钮文案
 const envDesktopMac = { platform: 'macos', desktop: true, android: false, auto: true };
@@ -535,14 +620,14 @@ assert.ok(publicApiNotice, '应包含关闭内置公共 API 体验通道的公�
 assert.equal(publicApiNotice.body.split('\n').length, 6, '关停公告应保留 6 行分段');
 assert.ok(publicApiNotice.body.startsWith('各位同学：') && publicApiNotice.body.endsWith('感谢大家的试用与反馈，我们继续打磨'), '关停公告文案应完整');
 const notices13 = filterActiveNotices(feed.notices, { seen: [], version: '1.13', now: Date.parse('2026-12-27T00:00:00Z') });
-assert.deepEqual(notices13.map((n) => n.id), ['public-api-channel-suspended-2026-12-27', 'v1.13-upgrade'], '1.13 用户应看到关停公告与 1.13 更新公告，不再看到 1.12 旧公告');
+assert.deepEqual(notices13.map((n) => n.id), ['public-api-channel-suspended-2026-12-27', 'v1.13-upgrade', 'v1.14beta-optin-2027-01-01'], '1.13 用户应看到关停公告、1.13 更新公告与 1.14 测试版尝鲜公告，不再看到 1.12 旧公告');
 const notice113 = notices13.find((n) => n.id === 'v1.13-upgrade');
 assert.ok(notice113 && notice113.body.includes('API Key') && notice113.body.includes('组卷打印'), '1.13 公告应说明改用个人 Key 与选题优化');
 assert.equal(filterActiveNotices(feed.notices, { seen: ['v1.12-upgrade'], version: '1.12', now: Date.parse('2026-12-25T00:00:00Z') }).length, 1, '看过 1.12 公告后仍应看到关停公告');
 assert.equal(filterActiveNotices(feed.notices, { seen: ['v1.12-upgrade', 'public-api-channel-suspended-2026-12-27'], version: '1.12', now: Date.parse('2026-12-25T00:00:00Z') }).length, 0, '读过的公告不应重复推送');
 const expiredNotices = filterActiveNotices(feed.notices, { seen: [], version: '1.13', now: Date.parse('2027-07-01T00:00:00Z') });
-assert.equal(expiredNotices.length, 1, '过期公告不应推送，关停公告未过期仍应展示');
-assert.equal(expiredNotices[0].id, 'public-api-channel-suspended-2026-12-27');
+assert.equal(expiredNotices.length, 2, '过期公告不应推送；关停公告与 beta 尝鲜公告仍在有效期');
+assert.deepEqual(expiredNotices.map((n) => n.id), ['public-api-channel-suspended-2026-12-27', 'v1.14beta-optin-2027-01-01']);
 const legacyNotices = filterActiveNotices(feed.notices, { seen: [], version: '1.11', now: Date.parse('2026-12-25T00:00:00Z') });
 assert.equal(legacyNotices.length, 1, '低于 minVersion 的版本只应看到无版本门槛的关停公告');
 assert.equal(legacyNotices[0].id, 'public-api-channel-suspended-2026-12-27');
@@ -562,14 +647,13 @@ assert.deepEqual(
   { thinking: { type: 'disabled' } },
   '默认配置应发送关闭思考',
 );
-assert.ok(feed.notes[0].includes('暂时关闭内置公共 API 体验通道'), '1.13 更新说明首条应说明关闭公共 API 体验通道');
-assert.ok(feed.notes.some((note) => note.includes('组卷打印')), '更新说明应说明组卷选题优化');
-assert.ok(feed.notes.some((note) => note.includes('API Key')), '更新说明应说明改用个人 API Key');
-assert.ok(feed.notes.some((note) => note.includes('识图')), '更新说明应说明旧版本识图停用');
-assert.ok(feed.notes.some((note) => note.includes('缓存')), '更新说明应保留 AI 结果缓存说明');
+assert.ok(feed.notes[0].includes('更新渠道'), '1.13.1 更新说明首条应说明更新渠道');
+assert.ok(feed.notes.some((note) => note.includes('LTS')), '更新说明应说明 LTS 长期支持');
+assert.ok(feed.notes.some((note) => note.includes('1.14beta')), '更新说明应说明可切 Beta 升级到 1.14beta');
+assert.ok(feed.notes.some((note) => note.includes('识图')), '更新说明应说明识图版本门槛');
 
 // ===== 1.13：内置体验 Key 已删除；旧设置里的内置 Key 用指纹迁移清理；自己的 Key 保留 =====
-assert.equal(APP_VERSION, '1.13', 'APP_VERSION 应为 1.13');
+assert.equal(APP_VERSION, '1.14beta', 'APP_VERSION 应为 1.14beta');
 assert.equal(APP_VERSION, PKG_VERSION, 'APP_VERSION 应与 package.json 一致');
 assert.equal(keyFingerprint('abc'), keyFingerprint(' abc '), 'Key 指纹应忽略首尾空白');
 assert.equal(keyFingerprint(''), '', '空值指纹应为空');
@@ -643,6 +727,39 @@ assert.ok(aiCacheStats(9000).count <= 60, '缓存条目应被裁剪到 60 条以
 assert.equal(readAICache('key_0', 9000), null, '最旧的缓存应被淘汰');
 assert.ok(readAICache('key_74', 9000), '最新的缓存应保留');
 
+mockStore.clear();
+// ===== 1.14beta：匿名安装标识、使用统计开关与上报字段 =====
+const installIdA = getInstallId();
+assert.ok(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(installIdA), '匿名安装标识应为随机 UUID v4');
+assert.equal(getInstallId(), installIdA, '安装标识应持久化且稳定');
+assert.equal(mockStore.get(INSTALL_ID_KEY), installIdA, '安装标识应写入 localStorage');
+assert.equal(isTelemetryEnabled(), true, '默认开启匿名使用统计');
+const th = telemetryHeaders();
+assert.equal(th[DEVICE_HEADER], installIdA, '请求头应带匿名安装标识');
+assert.ok(['android', 'macos', 'windows', 'web'].includes(th[PLATFORM_HEADER]), '请求头应带平台');
+assert.ok(['android', 'macos', 'windows', 'web'].includes(detectClientPlatform()), '平台识别结果应合法');
+const ocrWithTelemetry = glmOcrRequestHeaders('tok');
+assert.equal(ocrWithTelemetry[DEVICE_HEADER], installIdA, 'OCR 请求应带匿名安装标识');
+assert.equal(ocrWithTelemetry[PLATFORM_HEADER], detectClientPlatform(), 'OCR 请求应带平台');
+const updUrl = appendTelemetryParams('http://221.204.237.61/updates.json', APP_VERSION);
+assert.ok(updUrl.includes(`v=${APP_VERSION}`), '更新检查应带版本参数');
+assert.ok(updUrl.includes('p='), '更新检查应带平台参数');
+assert.ok(updUrl.includes(`d=${installIdA}`), '更新检查应带匿名安装标识');
+setTelemetryEnabled(false);
+assert.equal(isTelemetryEnabled(), false, '关闭后应记住开关状态');
+assert.equal(mockStore.get(TELEMETRY_KEY), 'off');
+assert.deepEqual(telemetryHeaders(), {}, '关闭后 OCR 不再发匿名标识头');
+assert.equal(glmOcrRequestHeaders('tok')[DEVICE_HEADER], undefined, '关闭后 OCR 请求头不含安装标识');
+assert.ok(!appendTelemetryParams('http://221.204.237.61/updates.json', APP_VERSION).includes('d='), '关闭后更新检查不带安装标识');
+setTelemetryEnabled(true);
+assert.equal(isTelemetryEnabled(), true, '可重新开启');
+mockStore.clear();
+setUpdateChannel('lts');
+assert.equal(getUpdateChannel(), 'lts', 'LTS 渠道选择应持久化');
+setUpdateChannel('beta');
+assert.equal(getUpdateChannel(), 'beta', 'Beta 渠道选择应持久化');
+setUpdateChannel('bogus');
+assert.equal(getUpdateChannel(), 'beta', '非法渠道不应破坏已保存渠道');
 mockStore.clear();
 saveUpdateMemory({ notifiedUpdate: '1.0.7', notifiedNotices: ['notice_a'] });
 const updateMemory = loadUpdateMemory();
@@ -1072,6 +1189,201 @@ assert.equal(EXPORT_JSON.n1.pairs.length, 5, '导出 JSON 应包含 N1 配对');
 assert.equal(EXPORT_JSON.n1.analysis.P, 4, '导出 JSON 应包含 N1 完整配对分析');
 assert.equal(EXPORT_JSON.simulatorBacktest.status, 'calibrated', '导出 JSON 应包含模拟器回测结论');
 assert.equal(EXPORT_JSON.config.alpha, 0.5, '导出 JSON 应包含当前 α 配置');
+
+// ===== 1.14 beta 讲题台：数据入口 / 优先级 / 教师调整 / 草稿与导出 =====
+const TEACH_DEMO = demoTeachSnapshot();
+assert.ok(TEACH_DEMO.papers.every((p) => p.isDemo), '演示试卷必须全部标记为虚构演示数据');
+assert.ok(TEACH_DEMO.papers.every((p) => p.name.includes('演示')), '演示试卷名称必须带演示标识');
+assert.equal(DEMO_CLASS_NAME, '演示班级（虚构数据）', '演示班级名称必须明确标注虚构');
+
+const TEACH_ROSTER = parseRoster('张三，李四，张三\n王五');
+assert.equal(TEACH_ROSTER.names.length, 3, '同一学生重复出现只算一次');
+assert.equal(TEACH_ROSTER.duplicateCount, 1, '应统计被忽略的重复名单条数');
+assert.equal(TEACH_ROSTER.duplicates[0], '张三', '应记录被去重的学生');
+assert.equal(normalizeStudentKey(' 张三 '), normalizeStudentKey('张三'), '名单去重应忽略首尾空格');
+
+const TEACH_V_ROSTER = validateItemInput({ number: '１２', wrongCount: 9, rosterText: '张三，李四，张三' });
+assert.equal(TEACH_V_ROSTER.ok, true, '名单与题号齐全时应通过校验');
+assert.equal(TEACH_V_ROSTER.number, '12', '全角题号应归一化为半角');
+assert.equal(TEACH_V_ROSTER.wrongCount, 2, '有名单时答错人数以去重后的名单人数为准');
+assert.equal(TEACH_V_ROSTER.roster.duplicateCount, 1);
+
+assert.equal(validateItemInput({ number: '3', wrongCount: 50, totalStudents: 42 }).ok, false, '答错人数超过参与总人数应被拦截');
+assert.equal(validateItemInput({ number: ' ', wrongCount: 3 }).ok, false, '缺少题号应被拦截');
+assert.equal(validateItemInput({ number: '3', wrongCount: '' }).ok, false, '缺少答错人数应被拦截');
+
+// 重复录入同一份试卷的同一题号：覆盖更新，不累加
+let TEACH_T = createEmptyTeach();
+TEACH_T = addPaper(TEACH_T, { id: 'tp1', name: '周测一', date: '2026-12-01', totalStudents: 40 });
+TEACH_T = addPaper(TEACH_T, { id: 'tp2', name: '周测二', date: '2026-12-08' });
+const TEACH_FIRST = upsertItem(TEACH_T, { paperId: 'tp1', number: '7', wrongCount: 5, stem: '题目 A', answer: '答案 A' });
+TEACH_T = TEACH_FIRST.teach;
+assert.equal(TEACH_FIRST.action, 'created', '首次录入应新建记录');
+const TEACH_AGAIN = upsertItem(TEACH_T, { paperId: 'tp1', number: '７', wrongCount: 5, stem: '题目 A（修订）' });
+TEACH_T = TEACH_AGAIN.teach;
+assert.equal(TEACH_AGAIN.action, 'updated', '同一试卷同题号重复录入应覆盖更新');
+assert.equal(TEACH_T.items.length, 1, '重复录入不得新增记录');
+assert.equal(TEACH_T.items[0].wrongCount, 5, '重复录入不得虚增答错人数');
+assert.equal(TEACH_T.items[0].stem, '题目 A（修订）', '覆盖更新应写入最新内容');
+assert.equal(TEACH_T.items[0].answer, '答案 A', '未提供的字段不应被清空');
+const TEACH_WITH_ROSTER = upsertItem(TEACH_T, { paperId: 'tp1', number: '7', wrongCount: 2, roster: ['张三', '李四'] });
+TEACH_T = TEACH_WITH_ROSTER.teach;
+assert.equal(TEACH_T.items[0].roster.length, 2, '提供名单时应保存名单');
+const TEACH_COUNT_ONLY = upsertItem(TEACH_T, { paperId: 'tp1', number: '7', wrongCount: 9 });
+TEACH_T = TEACH_COUNT_ONLY.teach;
+assert.equal(TEACH_T.items[0].wrongCount, 9, '重新录入人数应覆盖');
+assert.equal(TEACH_T.items[0].roster.length, 0, '只改人数时旧名单应清空，避免人数与名单对不上');
+assert.equal(normalizeNumber(' 7 '), '7', '题号应去空白');
+
+// 优先级与排序理由
+const TEACH_DEMO_T = mergeDemoTeach(createEmptyTeach(), TEACH_DEMO);
+const TEACH_COMPUTED = computeRows(TEACH_DEMO_T);
+const TEACH_ROWS = TEACH_COMPUTED.rows;
+assert.deepEqual(TEACH_COMPUTED.papers.map((p) => p.id), ['demo_p3', 'demo_p2', 'demo_p1'], '试卷应按日期从新到旧排序');
+assert.equal(RECENT_WEIGHTS.join(','), '3,2,1', '近期权重应为 3/2/1');
+
+const TEACH_P3 = TEACH_ROWS.filter((r) => r.paperId === 'demo_p3');
+assert.ok(TEACH_P3.length > 0);
+assert.ok(TEACH_P3.every((r) => r.rate === null), '没有参与总人数时不得计算错误率');
+assert.ok(TEACH_P3.every((r) => r.reason.some((line) => line.includes('不计算错误率'))), '缺少总人数时理由必须说明不计算错误率');
+assert.ok(TEACH_P3.every((r) => r.recentWeight === 3), '最近一份试卷权重为 3');
+assert.ok(TEACH_ROWS.filter((r) => r.paperId === 'demo_p2').every((r) => r.recentWeight === 2), '前一份试卷权重为 2');
+assert.ok(TEACH_ROWS.filter((r) => r.paperId === 'demo_p1').every((r) => r.recentWeight === 1), '再前一份试卷权重为 1');
+
+const TEACH_P2_ROW = TEACH_ROWS.find((r) => r.paperId === 'demo_p2' && r.number === '6');
+assert.equal(TEACH_P2_ROW.totalStudents, 42, '总人数应沿用试卷');
+assert.ok(Math.abs(TEACH_P2_ROW.rate - 12 / 42) < 1e-9, '有总人数时应计算错误率');
+
+for (const row of TEACH_ROWS) {
+  const expected = WEIGHT_WRONG * (row.wrongCount / Math.max(1, row.maxWrong)) + WEIGHT_RECENT * (row.recentWeight / 3);
+  assert.ok(Math.abs(row.score - expected) < 1e-9, '优先级应等于 70%×标准化得分 + 30%×近期权重');
+  assert.ok(row.reason.length >= 3, '每道题都必须有排序理由');
+  const formula = row.reason[row.reason.length - 1];
+  assert.ok(formula.includes(`= ${row.score.toFixed(3)}`), '理由中的结果必须与计算结果一致');
+  assert.ok(formula.includes(`答错 ${row.wrongCount}`) && formula.includes(`最高 ${row.maxWrong}`), '理由必须引用参与计算的数值');
+  assert.ok(formula.includes(`权重 ${row.recentWeight} ÷ 3`), '理由必须引用近期权重');
+}
+
+const TEACH_OVER_T = updateItem(TEACH_DEMO_T, TEACH_P2_ROW.id, { wrongCount: 50 });
+const TEACH_OVER_ROW = computeRows(TEACH_OVER_T).rows.find((r) => r.id === TEACH_P2_ROW.id);
+assert.equal(TEACH_OVER_ROW.rate, null, '答错人数超过总人数时不计算错误率');
+assert.ok(TEACH_OVER_ROW.reason.some((line) => line.includes('需核对')), '数据矛盾时理由必须提示核对');
+
+// 范围：日期与试卷勾选
+assert.deepEqual(
+  computeRows({ ...TEACH_DEMO_T, dateFrom: '2026-12-10' }).papers.map((p) => p.id),
+  ['demo_p3', 'demo_p2'],
+  '日期范围应过滤试卷',
+);
+const TEACH_SCOPED = computeRows({ ...TEACH_DEMO_T, scopePaperIds: ['demo_p1'] });
+assert.equal(TEACH_SCOPED.papers.length, 1, '试卷勾选应过滤范围');
+assert.ok(TEACH_SCOPED.rows.every((r) => r.recentWeight === 3), '范围内只有一份试卷时权重为 3');
+assert.equal(computeRows({ ...TEACH_DEMO_T, scopePaperIds: [] }).rows.length, 0, '未勾选任何试卷时不产生题目');
+
+// 教师调整：顺序、必讲、移除、恢复、差异
+const TEACH_DISP = displayRows(TEACH_ROWS, TEACH_DEMO_T);
+assert.equal(TEACH_DISP.isCustomOrder, false, '未调整时顺序应为系统推荐');
+const TEACH_TOP_ID = TEACH_DISP.active[0].id;
+const TEACH_MOVED = moveInOrder(TEACH_DISP.active.map((r) => r.id), TEACH_TOP_ID, 1);
+assert.equal(TEACH_MOVED[1], TEACH_TOP_ID, '下移应与相邻项交换');
+const TEACH_CUSTOM = displayRows(TEACH_ROWS, { ...TEACH_DEMO_T, order: TEACH_MOVED });
+assert.equal(TEACH_CUSTOM.isCustomOrder, true, '手动调整后应标记为自定义顺序');
+assert.equal(TEACH_CUSTOM.active[1].id, TEACH_TOP_ID);
+const TEACH_RESTORED = displayRows(TEACH_ROWS, { ...TEACH_DEMO_T, order: [] });
+assert.equal(TEACH_RESTORED.isCustomOrder, false, '恢复系统推荐顺序后应回到系统顺序');
+assert.deepEqual(TEACH_RESTORED.active.map((r) => r.id), TEACH_DISP.active.map((r) => r.id));
+assert.equal(moveInOrder(['a', 'b'], 'a', -1).join(','), 'a,b', '首项上移应保持不变');
+
+const TEACH_BASE = TEACH_DISP.active;
+const TEACH_T3 = updateItem(
+  updateItem(updateItem(TEACH_DEMO_T, TEACH_BASE[0].id, { mustTeach: true }), TEACH_BASE[1].id, { inScript: true }),
+  TEACH_BASE[2].id,
+  { removed: true },
+);
+const TEACH_D3 = displayRows(computeRows(TEACH_T3).rows, TEACH_T3);
+assert.equal(TEACH_D3.active.length, TEACH_BASE.length - 1, '移除的题不应出现在主列表');
+assert.equal(TEACH_D3.removed.length, 1, '移除的题应可恢复');
+const TEACH_SEL = selectedRows(TEACH_D3.active);
+assert.deepEqual(TEACH_SEL.map((r) => r.id), [TEACH_BASE[0].id, TEACH_BASE[1].id], '必讲与勾选的题进入讲稿');
+const TEACH_DIFF = buildSelectionDiff({ system: TEACH_D3.system, active: TEACH_D3.active, selected: TEACH_SEL });
+assert.equal(TEACH_DIFF.summary.selectedCount, 2);
+assert.equal(TEACH_DIFF.summary.removedCount, 1);
+assert.equal(TEACH_DIFF.summary.addedCount, 0, '与系统推荐一致时不应有新增差异');
+
+const TEACH_LOW = TEACH_D3.active[TEACH_D3.active.length - 1];
+const TEACH_T4 = updateItem(TEACH_T3, TEACH_LOW.id, { inScript: true });
+const TEACH_D4 = displayRows(computeRows(TEACH_T4).rows, TEACH_T4);
+const TEACH_DIFF4 = buildSelectionDiff({ system: TEACH_D4.system, active: TEACH_D4.active, selected: selectedRows(TEACH_D4.active) });
+assert.equal(TEACH_DIFF4.summary.addedCount, 1, '教师新增的题应被识别为与系统推荐的差异');
+assert.equal(TEACH_DIFF4.added[0].id, TEACH_LOW.id);
+assert.equal(TEACH_DIFF4.summary.droppedCount, 1, '系统推荐但未选的题应被列出');
+
+const TEACH_AFTER_DELETE = removePaper(TEACH_T4, 'demo_p1');
+assert.equal(TEACH_AFTER_DELETE.papers.length, 2, '删除试卷应同时移除其题目');
+assert.ok(TEACH_AFTER_DELETE.items.every((it) => it.paperId !== 'demo_p1'));
+
+// 草稿与导出：缺答案不编造、AI 需核对、演示需标注
+const TEACH_NO_ANSWER = TEACH_ROWS.find((r) => !r.answer);
+const TEACH_SECTIONS = scriptSections(TEACH_NO_ANSWER);
+assert.equal(TEACH_SECTIONS.fields[0].pending, true, '缺少答案时必须标记待教师补充');
+assert.equal(TEACH_SECTIONS.fields[0].text, '', '缺少答案时不得编造内容');
+assert.ok(TEACH_SECTIONS.pendingLabels.includes('正确答案'));
+assert.ok(TEACH_SECTIONS.pendingLabels.includes('分步讲解'), '没有草稿内容时也应标记待补充');
+
+const TEACH_PARSED = parseDraftResponse('\u0060\u0060\u0060json\n{"answerSuggestion":"","steps":"1. 先求导","mistakes":"漏掉端点","followups":"变式：求最小值","extra":1}\n\u0060\u0060\u0060');
+assert.equal(TEACH_PARSED.answerSuggestion, '', 'AI 未给出答案时不得填充');
+assert.equal(TEACH_PARSED.steps, '1. 先求导');
+assert.equal(TEACH_PARSED.mistakes, '漏掉端点');
+assert.equal(TEACH_PARSED.followups, '变式：求最小值');
+assert.throws(() => parseDraftResponse('这里没有 JSON'), /草稿/, '无法解析时应报错而不是猜测内容');
+assert.equal(canGenerateDraft({ enabled: false }), false, '没有密钥时不可生成 AI 草稿');
+assert.equal(canGenerateDraft({ enabled: true, apiKey: 'k', baseUrl: 'https://example.com/v1', model: 'm' }), true);
+
+const TEACH_DRAFT_T = updateItem(TEACH_DEMO_T, TEACH_NO_ANSWER.id, {
+  draft: { ...createEmptyDraft(), steps: '1. 步骤', aiGenerated: true, teacherChecked: false },
+});
+const TEACH_SCRIPT_ROWS = computeRows(TEACH_DRAFT_T).rows.filter((r) => r.id === TEACH_NO_ANSWER.id);
+const TEACH_HTML = buildScriptHtml({ title: '讲稿', note: '备注', rows: TEACH_SCRIPT_ROWS, generatedAt: '2026-12-20 10:00' });
+assert.ok(TEACH_HTML.includes('待教师补充'), '导出稿必须保留待教师补充标记');
+assert.ok(TEACH_HTML.includes('AI 草稿，需教师核对'), '未核对的 AI 内容必须带标识');
+assert.ok(TEACH_HTML.includes('虚构演示数据'), '演示数据必须在导出稿中标注');
+assert.ok(!TEACH_HTML.includes('<script'), '导出稿不应包含脚本');
+const TEACH_XSS = buildScriptHtml({ title: '<b>x</b>', rows: [{ ...TEACH_SCRIPT_ROWS[0], stem: '<script>alert(1)</script>' }] });
+assert.ok(!TEACH_XSS.includes('<script>alert'), '导出稿必须转义 HTML');
+
+const TEACH_CHECKED_T = updateItem(TEACH_DRAFT_T, TEACH_NO_ANSWER.id, {
+  draft: { ...createEmptyDraft(), steps: '1. 步骤', aiGenerated: true, teacherChecked: true },
+});
+const TEACH_CHECKED_ROW = computeRows(TEACH_CHECKED_T).rows.find((r) => r.id === TEACH_NO_ANSWER.id);
+assert.equal(scriptSections(TEACH_CHECKED_ROW).aiUnchecked, false, '教师核对后不再显示待核对标识');
+
+// 演示数据合并与移除
+const TEACH_STRIPPED = stripDemoTeach(TEACH_DEMO_T);
+assert.equal(TEACH_STRIPPED.papers.length, 0, '移除演示数据应清空演示试卷');
+assert.equal(TEACH_STRIPPED.items.length, 0, '移除演示数据应清空演示题目');
+const TEACH_MIXED = mergeDemoTeach(
+  addPaper(createEmptyTeach(), { id: 'real', name: '真实周测', date: '2026-12-20', totalStudents: 30 }),
+  TEACH_DEMO,
+);
+assert.equal(TEACH_MIXED.papers.length, 4, '演示数据应与真实试卷并存');
+assert.equal(TEACH_MIXED.papers.filter((p) => p.isDemo).length, 3);
+assert.equal(TEACH_MIXED.scopePaperIds, null, '载入演示后范围应为全部试卷');
+const TEACH_MIXED_TWICE = mergeDemoTeach(TEACH_MIXED, TEACH_DEMO);
+assert.equal(TEACH_MIXED_TWICE.papers.length, 4, '重复载入演示数据不应重复堆叠');
+
+// 数据健壮性
+const TEACH_NORM = normalizeTeach({
+  papers: [{ id: 'a', name: 'x', date: '2026-12-01' }],
+  items: [{ paperId: 'a', number: ' 7 ', wrongCount: '3' }, { paperId: 'zzz', number: '1' }],
+  order: ['nope'],
+});
+assert.equal(TEACH_NORM.items.length, 1, '引用不存在试卷的题目应被丢弃');
+assert.equal(TEACH_NORM.items[0].wrongCount, 3);
+assert.equal(TEACH_NORM.items[0].number, '7');
+assert.equal(TEACH_NORM.order.length, 0, '失效的顺序记录应被丢弃');
+
+const TEACH_DIST = numberDistribution(TEACH_ROWS, 'demo_p1');
+assert.deepEqual(TEACH_DIST.map((d) => d.number), ['3', '7', '12', '15', '18'], '题号分布应按题号排序');
 
 console.log('✓ smoke tests passed');
 console.log(`  questions=${questions.length} weak=${weak[0].name} score=${weak[0].score}`);

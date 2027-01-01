@@ -51,14 +51,14 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        getWindow().setStatusBarColor(Color.parseColor("#F4F1E9"));
-        getWindow().setNavigationBarColor(Color.parseColor("#F4F1E9"));
-        getWindow().setBackgroundDrawable(new ColorDrawable(Color.parseColor("#F4F1E9")));
+        getWindow().setStatusBarColor(Color.parseColor("#EEF0F4"));
+        getWindow().setNavigationBarColor(Color.parseColor("#EEF0F4"));
+        getWindow().setBackgroundDrawable(new ColorDrawable(Color.parseColor("#EEF0F4")));
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
 
         webView = new WebView(this);
-        webView.setBackgroundColor(Color.parseColor("#F4F1E9"));
+        webView.setBackgroundColor(Color.parseColor("#EEF0F4"));
 
         if (!AssetServer.isStarted()) {
             showServerError(AssetServer.getError());
@@ -182,7 +182,7 @@ public class MainActivity extends Activity {
     private void showServerError(String detail) {
         String message = String.valueOf(detail).replace("&", "&amp;").replace("<", "&lt;");
         String html = "<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'>" +
-                "<style>body{margin:0;padding:40px 24px;background:#F4F1E9;color:#2B3A42;" +
+                "<style>body{margin:0;padding:40px 24px;background:#EEF0F4;color:#0F172A;" +
                 "font-family:-apple-system,'PingFang SC',sans-serif;line-height:1.7}" +
                 "h1{font-size:22px;margin:0 0 12px}p{font-size:14px;color:#5d6b73}" +
                 ".box{margin-top:18px;padding:14px;background:#fff;border-radius:10px;font-size:12px;color:#8a5a44;word-break:break-all}" +

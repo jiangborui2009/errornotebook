@@ -1,0 +1,8 @@
+{
+  "name": "shiyi-console",
+  "private": true,
+  "version": "1.0.0",
+  "description": "拾遗控制台 · 仅查看 OCR 使用次数",
+  "author": "拾遗",
+  "license": "MIT"
+}

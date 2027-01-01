@@ -4,6 +4,7 @@ import { countEssayChars } from './essay.js';
 import { normalizeModelingSettings } from './modeling/config.js';
 import { sanitizeRetiredAiKeys } from './retiredKeys.js';
 import { normalizeN1 } from './modeling/n1.js';
+import { createEmptyTeach, normalizeTeach } from './teach.js';
 
 export const STORAGE_KEY = 'shiyi_wrongbook_v1';
 export const BACKUP_KEY = 'shiyi_wrongbook_backup';
@@ -165,6 +166,7 @@ function normalizeDB(parsed) {
     exams: Array.isArray(parsed.exams) ? parsed.exams : [],
     examPlan: Array.isArray(parsed.examPlan) ? parsed.examPlan : [],
     essays: normalizeEssayList(parsed.essays),
+    teach: normalizeTeach(parsed.teach),
     settings: mergeSettings(parsed.settings),
   };
 }
@@ -281,6 +283,7 @@ export function validateImport(raw) {
     exams,
     examPlan,
     essays,
+    teach: normalizeTeach(parsed.teach),
     settings: mergeSettings(parsed.settings),
   };
 }

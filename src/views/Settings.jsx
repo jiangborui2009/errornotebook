@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Icon from '../components/Icon.jsx';
-import { Badge, Button, Field, Modal, PageHeader, Switch } from '../components/ui.jsx';
+import { Badge, Button, Field, Modal, PageHeader, Segmented, Switch } from '../components/ui.jsx';
 import {
   AI_CAPABILITIES,
   AI_PROVIDERS,
@@ -17,8 +17,9 @@ import {
   testAIConnection,
 } from '../lib/ai.js';
 import ApiKeyTutorial, { ApiChannelNotice } from '../components/ApiKeyTutorial.jsx';
-import { APP_VERSION, RELEASES_PAGE } from '../lib/updates.js';
+import { APP_VERSION, RELEASES_PAGE, compareVersions, downloadLinksFor, getUpdateChannel, setUpdateChannel } from '../lib/updates.js';
 import { isBuiltinGlmOcrToken } from '../lib/glmocr.js';
+import { isTelemetryEnabled, setTelemetryEnabled } from '../lib/deviceId.js';
 import { formatDate } from '../lib/format.js';
 import { syncHealth } from '../lib/sync.js';
 import { CORE_SUBJECTS, DEFAULT_ELECTIVES, ELECTIVE_SUBJECTS } from '../data/taxonomy.js';
@@ -55,6 +56,8 @@ export default function Settings({
   const [syncMessage, setSyncMessage] = useState('');
   const [syncOk, setSyncOk] = useState(true);
   const [confirm, setConfirm] = useState(null);
+  const [telemetryOn, setTelemetryOn] = useState(() => isTelemetryEnabled());
+  const [updateChannel, setUpdateChannelState] = useState(() => getUpdateChannel());
   const fileRef = useRef(null);
 
   useEffect(() => {
@@ -62,8 +65,32 @@ export default function Settings({
     setDirty(false);
   }, [settings]);
 
+  function toggleTelemetry(next) {
+    setTelemetryOn(next);
+    setTelemetryEnabled(next);
+    onToast?.(next ? '已开启匿名使用统计' : '已关闭匿名使用统计');
+  }
+
+  function changeChannel(next) {
+    if (next === updateChannel) return;
+    const saved = setUpdateChannel(next);
+    setUpdateChannelState(saved);
+    onToast?.({ type: 'info', message: saved === 'beta' ? '已切换到 Beta 测试版渠道' : '已切换到稳定版 LTS 渠道' });
+    onCheckUpdate?.();
+  }
+
   // 内置 GLM-OCR 服务密钥仍不可通过「显示」查看；用户自己的 Key 可正常查看
   const usingBuiltinGlmToken = isBuiltinGlmOcrToken(draft.ai?.glmocrToken);
+
+  // 更新渠道：LTS（1.13 长期保留）/ Beta 测试版
+  const feedInfo = updateState?.info?.feed;
+  const channelMeta = feedInfo?.channels || {};
+  const ltsVersion = channelMeta.lts?.version || '1.13';
+  const betaVersion = channelMeta.beta?.version || '';
+  const usingBetaBuild = /beta/i.test(String(appVersion));
+  const ltsLinks = downloadLinksFor(
+    updateChannel === 'lts' && feedInfo?.downloads ? feedInfo.downloads : { releasePage: RELEASES_PAGE },
+  );
 
   function patch(section, key, value) {
     setDraft((prev) => ({
@@ -704,6 +731,14 @@ export default function Settings({
               <div className="storage-meter__bar"><span style={{ width: `${Math.max(2, storagePercent)}%` }} /></div>
               <p>不再受 localStorage 5MB 限制{storageQuotaText}。图片仍会压缩后存入本机，重要数据建议定期导出备份。</p>
             </div>
+            <div className="settings-privacy">
+              <Switch
+                checked={telemetryOn}
+                onChange={toggleTelemetry}
+                label="匿名使用统计"
+                description="仅上报随机安装标识、客户端版本与平台，用于统计 OCR 调用与活跃设备；不含账号、题目、图片或成绩，可随时关闭"
+              />
+            </div>
           </section>
 
           <section className="panel settings-section" id="sync">
@@ -839,6 +874,50 @@ export default function Settings({
                 <span>当前 v{appVersion}</span>
               </div>
             </header>
+            <div className="update-channel">
+              <div className="update-channel__row">
+                <div className="update-channel__text">
+                  <strong>更新渠道</strong>
+                  <p>LTS 只收正式稳定版（1.13 长期保留）；Beta 可尝鲜测试版，随时可切回 LTS。</p>
+                </div>
+                <Segmented
+                  value={updateChannel}
+                  onChange={changeChannel}
+                  options={[
+                    { id: 'lts', label: `稳定版 LTS（${ltsVersion}）` },
+                    { id: 'beta', label: betaVersion ? `Beta 测试版（${betaVersion}）` : 'Beta 测试版' },
+                  ]}
+                />
+              </div>
+              {updateChannel === 'lts' && usingBetaBuild && (
+                <div className="update-channel__note">
+                  <Icon name="info" size={15} />
+                  <div>
+                    <p>
+                      当前正在使用测试版 v{appVersion}，LTS 稳定版为 v{ltsVersion}；LTS 渠道不会再推送测试更新。
+                      如需回到 LTS，可下载 {ltsVersion} 安装包覆盖安装。降级前请先导出备份：1.13 不认识 1.14 新增的「讲题台」等数据。
+                    </p>
+                    <div className="update-channel__links">
+                      {ltsLinks.map((link) => (
+                        <a key={link.url} className="btn btn--ghost btn--sm" href={link.url} target="_blank" rel="noreferrer">
+                          <Icon name="download" size={14} /> {link.label}
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+              {updateChannel === 'beta' && !usingBetaBuild && (
+                <div className="update-channel__note">
+                  <Icon name="sparkles" size={15} />
+                  <div>
+                    <p>
+                      当前是正式版 v{appVersion}；切到 Beta 渠道后可尝鲜测试版{betaVersion ? ` v${betaVersion}` : ''}，测试版可能不稳定，但错题与设置仍保存在本机。切换到 Beta 并检查更新后，顶部会出现更新横幅。
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
             <div className="ai-toggle-row">
               <Switch
                 checked={draft.updates?.autoCheck !== false}
@@ -866,7 +945,9 @@ export default function Settings({
                   <Icon name={updateState.info.hasUpdate ? 'sparkles' : 'checkCircle'} size={14} />
                   {updateState.info.hasUpdate
                     ? `发现新版本 v${updateState.info.feed.latest}，点顶部「立即更新」即可升级`
-                    : `已是最新版本 v${appVersion}`}
+                    : updateState.info.isDowngrade
+                      ? `当前 v${appVersion} 高于 LTS 稳定版 v${updateState.info.feed.latest}，LTS 渠道不推送测试更新`
+                      : `已是最新版本 v${appVersion}`}
                 </span>
               )}
               {updateState?.error && (
@@ -886,7 +967,7 @@ export default function Settings({
               </div>
             )}
             <p className="security-note">
-              <Icon name="info" size={14} /> 更新源：自建服务器 updates.json 与 /releases/latest/（服务器只保留最新版本安装包）；检查更新不会上传本机数据。
+              <Icon name="info" size={14} /> 更新源：自建服务器 updates.json；LTS 稳定版长期保留在 /releases/latest/（1.13），Beta 测试版在 /releases/beta/。检查更新不会上传本机数据。
             </p>
           </section>
 
@@ -984,6 +1065,7 @@ export default function Settings({
               <li><Icon name="scan" size={14} /> 离线 OCR 本地运行；识图默认走 GLM-OCR</li>
               <li><Icon name="key" size={14} /> API Key 不写死、不上传</li>
               <li><Icon name="download" size={14} /> 随时可导出完整 JSON 备份</li>
+              <li><Icon name="chart" size={14} /> 匿名统计只记次数，可在「本地数据与备份」关闭</li>
             </ul>
           </section>
 

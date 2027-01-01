@@ -2,9 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="1.13"
 APP_NAME="拾遗错题本"
-EXE_NAME="${APP_NAME}-${VERSION}"
 
 NODE_BIN="${NODE_BIN:-$(command -v node || true)}"
 if [ -z "$NODE_BIN" ] && [ -x "$PWD/.runtime/node" ]; then
@@ -16,6 +14,13 @@ if [ -z "$NODE_BIN" ]; then
 fi
 export PATH="$(dirname "$NODE_BIN"):$PATH"
 export ELECTRON_MIRROR="${ELECTRON_MIRROR:-https://npmmirror.com/mirrors/electron/}"
+
+# 版本号默认取 package.json（可用 VERSION=1.14beta ./scripts/build-windows.sh 覆盖）；
+# BUNDLE_VERSION 去掉 beta 等后缀，供 exe 版本资源使用（resedit 需要纯数字版本）。
+VERSION="${VERSION:-$("$NODE_BIN" -p "require('./package.json').version")}"
+BUNDLE_VERSION="$(printf '%s' "$VERSION" | sed -E 's/[^0-9.].*$//')"
+EXE_NAME="${APP_NAME}-${VERSION}"
+echo "打包版本：${VERSION}（exe 版本资源 ${BUNDLE_VERSION}）"
 
 echo "[1/6] 运行冒烟测试"
 "$NODE_BIN" scripts/smoke.mjs
@@ -46,7 +51,7 @@ cat > release/win/package.json <<EOF
 {
   "name": "shiyi-wrongbook",
   "productName": "${APP_NAME}",
-  "version": "${VERSION}",
+  "version": "${BUNDLE_VERSION}",
   "description": "拾遗 · 高三全科错题本",
   "main": "electron/main.cjs",
   "author": "拾遗",
@@ -81,7 +86,8 @@ cat > "$APP_DIR/使用说明.txt" <<EOF
 3. 如果 Windows 弹出「已保护你的电脑」，点击「更多信息」→「仍要运行」。
 4. 数据保存在本机应用数据目录，卸载/删除前请在「设置 → 导出备份」里导出 JSON。
 5. 内置公共 API 体验通道已暂时关闭：请在首次引导或「设置 → AI 大模型接入」填入自己的 API Key（DeepSeek 等，页面附获取教程）；填写并启用 AI 后，识图默认使用自建 GLM-OCR，无需另外申请识图 Key。同一道题 / 同一份数据的 AI 结果会自动缓存复用。
-6. 跨端同步：在 Mac 上双击项目里的 sync-server/启动同步服务.command，把地址和密钥填到「设置 → 跨端同步」。
+6. 本版本是界面改版测试版：简约配色（墨色 + 单一强调色）搭配大面积毛玻璃，并加入克制的微动效；功能、数据结构与打印版式和正式版一致，升级不会丢数据。
+7. 跨端同步：在 Mac 上双击项目里的 sync-server/启动同步服务.command，把地址和密钥填到「设置 → 跨端同步」。
 EOF
 
 echo "[6/6] 生成 Windows ZIP"

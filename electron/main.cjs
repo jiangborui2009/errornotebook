@@ -58,6 +58,9 @@ function handleProxy(req, res) {
     if (req.headers.authorization) headers.Authorization = req.headers.authorization;
     // 1.0.10：把客户端版本号透传给 GLM-OCR 网关，用于服务端停用旧版本
     if (req.headers['x-shiyi-version']) headers['X-Shiyi-Version'] = req.headers['x-shiyi-version'];
+    // 1.14beta：透传匿名安装标识与平台，仅用于统计活跃设备
+    if (req.headers['x-shiyi-platform']) headers['X-Shiyi-Platform'] = req.headers['x-shiyi-platform'];
+    if (req.headers['x-shiyi-device']) headers['X-Shiyi-Device'] = req.headers['x-shiyi-device'];
     const proxyReq = client.request(
       {
         protocol: targetUrl.protocol,
@@ -146,7 +149,7 @@ function createWindow() {
     minWidth: 1000,
     minHeight: 680,
     title: '拾遗 · 高三全科错题本',
-    backgroundColor: '#F4F1E9',
+    backgroundColor: '#EEF0F4',
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -158,7 +161,7 @@ function createWindow() {
   });
 
   win.once('ready-to-show', () => win.show());
-  win.webContents.setUserAgent(win.webContents.getUserAgent() + ' ShiyiDesktop/1.13');
+  win.webContents.setUserAgent(win.webContents.getUserAgent() + ' ShiyiDesktop/1.14beta');
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) shell.openExternal(url);
     return { action: 'deny' };
@@ -225,7 +228,7 @@ function downloadToFile(urlString, destPath, onProgress, redirects = 0) {
     const client = parsed.protocol === 'https:' ? https : http;
     const request = client.get(
       parsed,
-      { headers: { 'User-Agent': 'ShiyiUpdater/1.13', Accept: '*/*' } },
+      { headers: { 'User-Agent': 'ShiyiUpdater/1.14beta', Accept: '*/*' } },
       (response) => {
         const status = response.statusCode || 0;
         if (status >= 300 && status < 400 && response.headers.location && redirects < 8) {

@@ -17,6 +17,7 @@ export default function QuestionRow({
   return (
     <article
       className={`q-row ${selected ? 'is-selected' : ''} ${dense ? 'q-row--dense' : ''}`}
+      style={{ '--subject': subject.color }}
       onClick={() => onOpen?.(question)}
     >
       {showCheckbox && (

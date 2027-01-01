@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=1600">
+<title>拾遗 · 高三全科错题本 — 项目说明 1.13</title>
+<style>
+  :root{
+    --paper:#f3ede2;
+    --card:#fbf8f2;
+    --card-2:#f7f1e7;
+    --ink:#1c2938;
+    --ink-2:#3f4955;
+    --body:#535c67;
+    --muted:#7b7366;
+    --faint:#9b9183;
+    --line:#e3d8c7;
+    --line-2:#ece3d5;
+    --accent:#b2472e;
+    --accent-bright:#c25a3c;
+    --accent-soft:#f5e3d9;
+    --accent-line:#e6c3b2;
+    --dark:#1c2a39;
+    --dark-2:#15212e;
+    --cream:#f1e6d4;
+    --gold:#d9b48c;
+    --serif:"Songti SC","STSong","Noto Serif SC","Source Han Serif SC",serif;
+    --sans:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    --en:"Georgia","Times New Roman",serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{width:1600px;background:var(--paper);}
+  body{
+    font-family:var(--sans);
+    color:var(--ink);
+    -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+  }
+  .poster{
+    position:relative;
+    width:1600px;
+    padding:44px 64px 36px;
+    background-color:var(--paper);
+    background-image:
+      radial-gradient(980px 560px at 88% -6%, rgba(255,250,238,.95), rgba(255,250,238,0) 62%),
+      radial-gradient(760px 560px at -8% 26%, rgba(255,248,233,.8), rgba(255,248,233,0) 65%),
+      linear-gradient(rgba(118,100,74,.042) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(118,100,74,.042) 1px, transparent 1px);
+    background-size:auto, auto, 46px 46px, 46px 46px;
+    overflow:hidden;
+  }
+
+  /* ---------- top bar ---------- */
+  .topbar{
+    display:flex;align-items:center;justify-content:space-between;
+    padding-bottom:22px;
+    border-bottom:1px solid rgba(198,184,162,.55);
+  }
+  .brand{display:flex;align-items:center;gap:14px;}
+  .brand-mark{
+    width:40px;height:40px;border-radius:10px;background:var(--ink);
+    color:#f3e8d6;font-family:var(--serif);font-weight:900;font-size:23px;
+    display:flex;align-items:center;justify-content:center;
+    box-shadow:0 3px 10px rgba(28,41,56,.18);
+  }
+  .brand-name{font-family:var(--serif);font-weight:700;font-size:23px;letter-spacing:.02em;color:var(--ink);line-height:1.15;}
+  .brand-sub{font-size:10px;letter-spacing:.2em;color:var(--faint);margin-top:4px;font-weight:500;}
+  .top-right{display:flex;align-items:center;gap:18px;}
+  .over{font-size:12.5px;letter-spacing:.24em;color:var(--muted);font-weight:500;}
+  .ver-pill{
+    font-size:12.5px;letter-spacing:.06em;color:var(--ink);
+    border:1px solid #d6c9b5;background:rgba(251,248,242,.7);
+    padding:6px 15px;border-radius:999px;font-weight:600;
+  }
+  .ver-pill b{color:var(--accent);font-weight:700;}
+
+  /* ---------- hero ---------- */
+  .hero{
+    display:grid;grid-template-columns:minmax(0,1fr) 470px;gap:56px;
+    padding-top:48px;align-items:stretch;
+  }
+  .hero-left{padding-top:4px;}
+  .kicker{
+    display:flex;align-items:center;gap:12px;
+    color:var(--accent);font-size:16px;font-weight:600;letter-spacing:.1em;
+  }
+  .kicker::before{content:"";width:28px;height:1.5px;background:var(--accent);display:block;}
+  h1{
+    display:flex;align-items:baseline;gap:24px;
+    margin-top:20px;line-height:.98;
+  }
+  .h1-main{
+    font-family:var(--serif);font-weight:900;font-size:140px;letter-spacing:.01em;color:var(--ink);
+  }
+  .h1-sub{
+    font-family:var(--serif);font-weight:700;font-size:49px;letter-spacing:.02em;color:var(--ink);
+    white-space:nowrap;
+  }
+  .tagline{
+    margin-top:28px;font-family:var(--serif);font-weight:700;font-size:35px;letter-spacing:.02em;color:var(--ink);
+  }
+  .tagline .mark{
+    color:var(--accent);
+    background:linear-gradient(transparent 70%, rgba(178,71,46,.16) 70%, rgba(178,71,46,.16) 94%, transparent 94%);
+    padding:0 2px;
+  }
+  .lead{
+    margin-top:26px;max-width:880px;font-size:18px;line-height:1.98;color:var(--body);letter-spacing:.01em;
+  }
+  .lead strong{color:var(--ink);font-weight:700;}
+  .nw{white-space:nowrap;}
+  .byline{
+    margin-top:24px;font-size:13px;letter-spacing:.16em;color:var(--faint);font-weight:500;
+    display:flex;align-items:center;gap:8px;
+  }
+  .byline .by-strong{font-family:var(--serif);font-size:16px;font-weight:700;color:var(--accent);letter-spacing:.04em;}
+  .chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:28px;}
+  .chip{
+    font-size:13px;padding:8px 17px;border-radius:7px;
+    border:1px solid #d8cbb7;background:rgba(251,248,242,.75);color:#4a5360;font-weight:500;letter-spacing:.02em;
+  }
+  .chip-dark{background:var(--ink);border-color:var(--ink);color:#f3e8d6;font-weight:600;}
+  .chip-accent{background:var(--accent-soft);border-color:var(--accent-line);color:#93402c;font-weight:600;}
+
+  /* ---------- cover ---------- */
+  .cover{
+    position:relative;overflow:hidden;
+    border-radius:26px;padding:34px 36px 30px;
+    background:
+      radial-gradient(360px 300px at 92% 0%, rgba(84,108,138,.28), transparent 70%),
+      linear-gradient(155deg, #223243 0%, #1b2938 46%, #15202d 100%);
+    color:var(--cream);
+    box-shadow:0 26px 60px -18px rgba(21,33,50,.45), 0 4px 14px rgba(21,33,50,.18);
+    display:flex;flex-direction:column;
+    min-height:516px;
+  }
+  .cover::before,.cover::after{
+    content:"";position:absolute;border-radius:50%;border:1px solid rgba(240,230,214,.09);pointer-events:none;
+  }
+  .cover::before{width:250px;height:250px;right:-94px;top:-88px;}
+  .cover::after{width:160px;height:160px;right:-30px;top:-26px;border-color:rgba(240,230,214,.06);}
+  .cover-top{display:flex;align-items:flex-start;justify-content:space-between;position:relative;z-index:2;}
+  .cover-logo{
+    width:52px;height:52px;border-radius:13px;background:var(--accent-bright);
+    font-family:var(--serif);font-weight:900;font-size:30px;color:#f8eee0;
+    display:flex;align-items:center;justify-content:center;
+    box-shadow:0 6px 16px rgba(0,0,0,.25), inset 0 1px 0 rgba(255,255,255,.18);
+  }
+  .cover-pill{
+    font-size:10.5px;letter-spacing:.16em;color:rgba(241,230,212,.86);
+    border:1px solid rgba(241,230,212,.24);border-radius:999px;padding:6px 12px;margin-top:3px;white-space:nowrap;
+  }
+  .cover-title{
+    margin-top:24px;font-family:var(--serif);font-weight:900;font-size:58px;line-height:1;color:#f5ecdc;letter-spacing:.02em;
+    position:relative;z-index:2;
+  }
+  .cover-sub{
+    margin-top:6px;font-family:var(--serif);font-weight:700;font-size:39px;line-height:1.25;color:#f5ecdc;letter-spacing:.02em;
+    position:relative;z-index:2;white-space:nowrap;
+  }
+  .cover-en{
+    margin-top:12px;font-family:var(--en);font-size:12.5px;letter-spacing:.175em;color:#a9a79f;
+    position:relative;z-index:2;
+  }
+  .cover-rule{height:1px;background:rgba(241,230,212,.16);margin:20px 0 18px;position:relative;z-index:2;}
+  .cover-grid{
+    display:grid;grid-template-columns:1.16fr 1fr;column-gap:12px;row-gap:15px;position:relative;z-index:2;
+  }
+  .cover-grid label{
+    display:block;font-size:11px;letter-spacing:.2em;color:#8d99a2;margin-bottom:4px;font-weight:500;
+  }
+  .cover-grid b{
+    display:block;font-family:var(--serif);font-weight:700;font-size:24px;color:#eadfcc;letter-spacing:.02em;line-height:1.3;white-space:nowrap;
+  }
+  .cover-foot{
+    margin-top:auto;padding-top:16px;border-top:1px dashed rgba(241,230,212,.2);
+    display:flex;align-items:baseline;justify-content:space-between;position:relative;z-index:2;
+  }
+  .cover-foot .made{font-size:10.5px;letter-spacing:.22em;color:#8d99a2;font-weight:500;}
+  .cover-by{font-family:var(--serif);font-size:20px;font-weight:700;color:#eadfcc;letter-spacing:.02em;}
+  .cover-by em{font-style:normal;color:#d98468;}
+  .cover-watermark{
+    position:absolute;right:-8px;bottom:26px;font-family:var(--serif);font-weight:900;
+    font-size:248px;line-height:1;color:rgba(241,230,212,.045);z-index:1;pointer-events:none;
+  }
+
+  .lead,.tagline,.stat-desc,.cap-desc,.model-col p,.bullet,.notice-body,.plat-desc,.platform-intro p,.sec-note{text-wrap:pretty;}
+
+  /* ---------- stats ---------- */
+  .stats{
+    margin-top:40px;background:rgba(251,248,242,.82);border:1px solid var(--line);border-radius:18px;
+    display:grid;grid-template-columns:repeat(4,1fr);
+    padding:25px 0;box-shadow:0 8px 24px -18px rgba(60,45,25,.25);
+  }
+  .stat{padding:0 32px;border-left:1px solid var(--line);}
+  .stat:first-child{border-left:none;}
+  .stat-top{display:flex;align-items:baseline;gap:11px;}
+  .stat-num{font-family:var(--en);font-weight:700;font-size:43px;line-height:1;color:var(--ink);letter-spacing:-.01em;}
+  .stat-label{font-size:15.5px;font-weight:700;color:var(--ink);letter-spacing:.02em;}
+  .stat-desc{margin-top:8px;font-size:13px;line-height:1.65;color:var(--muted);}
+
+  /* ---------- update ribbon ---------- */
+  .ribbon{
+    margin-top:16px;background:var(--card);border:1px solid var(--line);border-radius:13px;
+    padding:14px 20px;display:flex;align-items:center;gap:18px;
+  }
+  .ribbon-tag{
+    flex:none;font-size:12px;font-weight:700;letter-spacing:.06em;color:#f7eee0;background:var(--accent);
+    padding:5px 11px;border-radius:6px;white-space:nowrap;
+  }
+  .ribbon-items{display:flex;align-items:center;gap:14px;flex:1;min-width:0;}
+  .ribbon-item{font-size:13px;color:var(--muted);line-height:1.5;white-space:nowrap;}
+  .ribbon-item b{color:var(--ink);font-weight:700;margin-right:5px;}
+  .ribbon-dot{width:3px;height:3px;border-radius:50%;background:#c9bba6;flex:none;}
+
+  /* ---------- section heads ---------- */
+  section.block{margin-top:46px;}
+  .sec-head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:20px;}
+  .sec-left{display:flex;align-items:baseline;gap:14px;}
+  .sec-no{font-family:var(--en);font-size:15px;font-weight:700;color:var(--accent);letter-spacing:.08em;}
+  .sec-left h2{font-family:var(--serif);font-weight:900;font-size:36px;letter-spacing:.03em;color:var(--ink);line-height:1.1;}
+  .sec-note{font-size:13.5px;color:var(--muted);letter-spacing:.02em;padding-bottom:5px;}
+
+  /* ---------- capability cards ---------- */
+  .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:18px;}
+  .cap-card{
+    display:flex;gap:18px;align-items:flex-start;
+    background:rgba(251,248,242,.88);border:1px solid var(--line);border-radius:16px;
+    padding:23px 26px 22px;
+    box-shadow:0 6px 18px -16px rgba(60,45,25,.22);
+  }
+  .cap-icon{
+    flex:none;width:48px;height:48px;border-radius:12px;background:var(--accent-soft);color:var(--accent);
+    display:flex;align-items:center;justify-content:center;
+  }
+  .cap-icon svg{width:23px;height:23px;}
+  .cap-body{flex:1;min-width:0;}
+  .cap-title-row{display:flex;align-items:center;gap:9px;flex-wrap:wrap;}
+  .cap-title{font-size:20.5px;font-weight:700;color:var(--ink);letter-spacing:.01em;line-height:1.25;}
+  .cap-tag{
+    font-size:11px;font-weight:600;letter-spacing:.02em;color:#9b402b;background:#f3dfd4;
+    padding:3px 9px;border-radius:999px;line-height:1.3;white-space:nowrap;
+  }
+  .cap-desc{margin-top:8px;font-size:14.5px;line-height:1.8;color:var(--body);}
+
+  /* ---------- modeling ---------- */
+  .model-panel{
+    background:rgba(251,248,242,.88);border:1px solid var(--line);border-radius:18px;
+    padding:26px 10px 0;
+    box-shadow:0 8px 24px -18px rgba(60,45,25,.22);
+  }
+  .model-cols{display:grid;grid-template-columns:repeat(5,1fr);}
+  .model-col{padding:0 20px 22px;border-left:1px solid var(--line-2);}
+  .model-col:first-child{border-left:none;}
+  .model-no{font-family:var(--en);font-size:14px;font-weight:700;color:var(--accent);letter-spacing:.06em;}
+  .model-col h3{margin-top:7px;font-size:18.5px;font-weight:700;color:var(--ink);letter-spacing:.02em;}
+  .model-col p{margin-top:9px;font-size:13.5px;line-height:1.8;color:var(--body);}
+  .model-strip{
+    display:flex;align-items:center;gap:16px;
+    border-top:1px dashed #d9ccb8;padding:15px 22px 16px;background:rgba(246,240,230,.6);
+    border-radius:0 0 18px 18px;
+  }
+  .model-strip-tag{
+    flex:none;font-size:12px;font-weight:700;color:var(--accent);letter-spacing:.08em;white-space:nowrap;
+  }
+  .model-strip-text{flex:1;font-size:13px;line-height:1.7;color:var(--muted);}
+  .model-strip-text b{color:var(--ink);font-weight:600;}
+  .model-pills{display:flex;gap:8px;flex:none;}
+  .model-pill{
+    font-size:11.5px;color:#6f6658;border:1px solid #d9ccb8;background:var(--card);
+    padding:4px 10px;border-radius:999px;white-space:nowrap;
+  }
+
+  /* ---------- AI & data ---------- */
+  .principles{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:stretch;}
+  .p-card{
+    border-radius:18px;padding:28px 30px 26px;display:flex;flex-direction:column;
+  }
+  .p-light{background:rgba(251,248,242,.9);border:1px solid var(--line);box-shadow:0 8px 24px -18px rgba(60,45,25,.22);}
+  .p-dark{
+    background:
+      radial-gradient(420px 280px at 100% 0%, rgba(88,112,142,.24), transparent 70%),
+      linear-gradient(155deg, #223243 0%, #1b2938 50%, #15202d 100%);
+    color:#c8cfd6;box-shadow:0 18px 40px -22px rgba(21,33,50,.5);
+  }
+  .p-head{display:flex;align-items:flex-start;gap:14px;margin-bottom:16px;}
+  .p-icon{
+    flex:none;width:46px;height:46px;border-radius:12px;display:flex;align-items:center;justify-content:center;
+    background:var(--accent-soft);color:var(--accent);
+  }
+  .p-dark .p-icon{background:rgba(194,90,60,.2);color:#e29173;}
+  .p-icon svg{width:23px;height:23px;}
+  .p-title{font-size:23px;font-weight:700;color:var(--ink);letter-spacing:.02em;line-height:1.25;}
+  .p-dark .p-title{color:#f3e9d7;}
+  .p-sub{
+    font-size:10.5px;letter-spacing:.17em;color:var(--faint);font-weight:600;margin-top:5px;
+  }
+  .p-dark .p-sub{color:#8f9aa4;}
+  .notice{
+    background:#f8e8de;border:1px solid var(--accent-line);border-left:4px solid var(--accent);
+    border-radius:10px;padding:14px 16px 15px;margin-bottom:16px;
+  }
+  .notice-title{font-size:14.5px;font-weight:700;color:#8f3a26;letter-spacing:.01em;line-height:1.5;}
+  .notice-body{margin-top:5px;font-size:13.5px;line-height:1.78;color:#6a4033;}
+  .bullets{display:flex;flex-direction:column;gap:11px;}
+  .bullet{display:flex;gap:10px;font-size:14px;line-height:1.78;color:var(--body);}
+  .bullet::before{
+    content:"";flex:none;width:5px;height:5px;border-radius:50%;background:var(--accent);margin-top:9px;
+  }
+  .bullet b{color:var(--ink);font-weight:700;}
+  .p-dark .bullet{color:#b9c2cb;}
+  .p-dark .bullet::before{background:#d66f52;}
+  .p-dark .bullet b{color:#f0e5d4;}
+
+  /* ---------- platforms ---------- */
+  .platform-panel{
+    background:rgba(251,248,242,.88);border:1px solid var(--line);border-radius:18px;
+    padding:28px 30px 22px;box-shadow:0 8px 24px -18px rgba(60,45,25,.22);
+  }
+  .platform-top{display:grid;grid-template-columns:318px 1fr;gap:32px;align-items:start;}
+  .platform-intro h2{font-family:var(--serif);font-weight:900;font-size:33px;letter-spacing:.02em;line-height:1.15;color:var(--ink);}
+  .platform-intro .en{margin-top:7px;font-size:10.5px;letter-spacing:.2em;color:var(--faint);font-weight:600;}
+  .platform-intro p{margin-top:14px;font-size:13.5px;line-height:1.85;color:var(--muted);}
+  .platform-intro p b{color:var(--ink);font-weight:600;}
+  .platform-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;}
+  .plat-card{
+    background:var(--card-2);border:1px solid var(--line-2);border-radius:12px;padding:17px 16px 16px;
+    display:flex;flex-direction:column;min-height:168px;
+  }
+  .plat-name{font-size:16.5px;font-weight:700;color:var(--ink);letter-spacing:.01em;line-height:1.3;}
+  .plat-meta{margin-top:5px;font-size:11.5px;color:var(--accent);font-weight:600;letter-spacing:.02em;line-height:1.5;}
+  .plat-desc{margin-top:9px;font-size:12.5px;line-height:1.72;color:var(--muted);}
+  .platform-foot{
+    display:flex;align-items:center;justify-content:space-between;gap:18px;
+    margin-top:18px;padding-top:14px;border-top:1px dashed #d9ccb8;
+    font-size:12.5px;color:var(--muted);
+  }
+  .platform-foot b{color:var(--ink);font-weight:600;}
+  .platform-foot .sep{margin:0 9px;color:#c3b5a1;}
+  .platform-foot a{color:var(--accent);text-decoration:none;font-weight:600;}
+
+  /* ---------- footer ---------- */
+  footer{
+    margin-top:34px;padding-top:20px;border-top:1px solid rgba(198,184,162,.6);
+    display:flex;align-items:center;justify-content:space-between;
+  }
+  .foot-left{display:flex;align-items:center;gap:13px;}
+  .foot-mark{
+    width:34px;height:34px;border-radius:9px;background:var(--accent);color:#f8eee0;
+    font-family:var(--serif);font-weight:900;font-size:19px;display:flex;align-items:center;justify-content:center;
+  }
+  .foot-name{font-family:var(--serif);font-size:18px;font-weight:700;color:var(--ink);letter-spacing:.02em;line-height:1.2;}
+  .foot-sub{font-size:11px;color:var(--faint);letter-spacing:.05em;margin-top:4px;}
+  .foot-right{text-align:right;font-size:12px;color:var(--muted);line-height:1.75;}
+  .foot-right b{color:var(--ink);font-weight:600;}
+  .foot-right .accent{color:var(--accent);font-weight:600;}
+</style>
+</head>
+<body>
+<div class="poster" id="poster">
+
+  <!-- top bar -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">拾</div>
+      <div>
+        <div class="brand-name">拾遗 · 高三全科错题本</div>
+        <div class="brand-sub">SHIYI · THE SENIOR-YEAR WRONGBOOK</div>
+      </div>
+    </div>
+    <div class="top-right">
+      <span class="over">PROJECT OVERVIEW</span>
+      <span class="ver-pill"><b>v1.13</b> · 长期发行版</span>
+    </div>
+  </header>
+
+  <!-- hero -->
+  <section class="hero">
+    <div class="hero-left">
+      <div class="kicker">项目说明 · 为高三应试而生</div>
+      <h1>
+        <span class="h1-main">拾遗</span>
+        <span class="h1-sub">高三全科错题本</span>
+      </h1>
+      <p class="tagline">把做错的题，变成<span class="mark">下一次的分数</span>。</p>
+      <p class="lead">面向高三语数英 + 物化生史地政「六选三」的纯应试错题本。错题、薄弱分析、间隔复盘、历次成绩与<span class="nw">作文沉淀</span>在同一套<strong>本机优先</strong>的数据底座上：拍照自动分题、逐题核对录入、组卷打印、数学建模，再到 <span class="nw">AI 精讲</span>与 <span class="nw">7 天计划</span>——一套工具陪你走到高考。</p>
+      <div class="byline">MADE BY <span class="by-strong">拾遗</span> · Just-Better-Review</div>
+      <div class="chips">
+        <span class="chip chip-dark">当前版本 v1.13（长期发行）</span>
+        <span class="chip">Web / PWA</span>
+        <span class="chip">macOS (Intel)</span>
+        <span class="chip">Windows (x64)</span>
+        <span class="chip">Android 10+</span>
+        <span class="chip chip-accent">本机优先 · 无账号体系</span>
+      </div>
+    </div>
+
+    <aside class="cover">
+      <div class="cover-top">
+        <div class="cover-logo">拾</div>
+        <div class="cover-pill">LONG-TERM RELEASE · 1.13</div>
+      </div>
+      <div class="cover-title">拾遗</div>
+      <div class="cover-sub">高三全科错题本</div>
+      <div class="cover-en">LESS WRONG. MORE SCORE.</div>
+      <div class="cover-rule"></div>
+      <div class="cover-grid">
+        <div><label>覆盖科目</label><b>九科全</b></div>
+        <div><label>选科模式</label><b>六选三</b></div>
+        <div><label>核心能力</label><b>录·析·复·模</b></div>
+        <div><label>数据位置</label><b>只存本机</b></div>
+      </div>
+      <div class="cover-foot">
+        <span class="made">MADE BY</span>
+        <span class="cover-by">Just-Better-<em>Review</em></span>
+      </div>
+      <div class="cover-watermark">拾</div>
+    </aside>
+  </section>
+
+  <!-- stats -->
+  <section class="stats">
+    <div class="stat">
+      <div class="stat-top"><span class="stat-num">9</span><span class="stat-label">科全覆盖</span></div>
+      <div class="stat-desc">语数英 + 物化生史地政，九科知识点库与本地归类器完整内置。</div>
+    </div>
+    <div class="stat">
+      <div class="stat-top"><span class="stat-num">3+3</span><span class="stat-label">六选三选科</span></div>
+      <div class="stat-desc">三门必考加六选三自由组合，错题录入、统计与组卷随之联动。</div>
+    </div>
+    <div class="stat">
+      <div class="stat-top"><span class="stat-num">5</span><span class="stat-label">端同源</span></div>
+      <div class="stat-desc">Web / PWA / macOS / Windows / Android，同一套功能与交互，可备份或自建同步。</div>
+    </div>
+    <div class="stat">
+      <div class="stat-top"><span class="stat-num">0</span><span class="stat-label">账号与云端</span></div>
+      <div class="stat-desc">无需注册登录；数据、API Key 与 AI 结果缓存只保存在本机。</div>
+    </div>
+  </section>
+
+  <!-- 1.13 ribbon -->
+  <div class="ribbon">
+    <span class="ribbon-tag">1.13 更新要点</span>
+    <div class="ribbon-items">
+      <span class="ribbon-item"><b>AI 改用个人 Key</b>关闭公共体验通道 · 六服务商教程内置</span>
+      <span class="ribbon-dot"></span>
+      <span class="ribbon-item"><b>组卷选题优化</b>最新录入排序 · 快捷筛选 · 详情预览</span>
+      <span class="ribbon-dot"></span>
+      <span class="ribbon-item"><b>最新版门槛</b>在线识图仅 1.13 可用 · 旧版提示升级</span>
+    </div>
+  </div>
+
+  <!-- 01 capabilities -->
+  <section class="block">
+    <div class="sec-head">
+      <div class="sec-left"><span class="sec-no">01</span><h2>核心能力</h2></div>
+      <div class="sec-note">从录入到复盘、从组卷到建模，覆盖高三日常的完整闭环</div>
+    </div>
+    <div class="grid-2">
+
+      <article class="cap-card">
+        <div class="cap-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8"/><path d="M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8"/><path d="M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16"/><path d="M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><path d="M7.5 9h9"/><path d="M7.5 12h9"/><path d="M7.5 15h5"/></svg>
+        </div>
+        <div class="cap-body">
+          <div class="cap-title-row"><h3 class="cap-title">智能录题 · 自动分题与逐题核对</h3><span class="cap-tag">1.11 / 1.12</span></div>
+          <p class="cap-desc">同一张照片多道题自动识别题号、按题裁剪原图；勾选后逐题核对题干、答案、解析、错因与星级，保存一题自动进入下一题；公式转为可读符号，GLM-OCR 与离线 OCR 双通道。</p>
+        </div>
+      </article>
+
+      <article class="cap-card">
+        <div class="cap-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16"/><path d="M6 20v-6h3v6"/><path d="M10.5 20V9h3v11"/><path d="M15 20V4h3v16"/><path d="M6 10l4.5-3.5L15 8l3-2.5"/></svg>
+        </div>
+        <div class="cap-body">
+          <div class="cap-title-row"><h3 class="cap-title">薄弱分析 · 找最该补的漏洞</h3></div>
+          <p class="cap-desc">掌握度雷达、最弱 TOP 3 知识模块、高频错因与近 8 周趋势；每个知识点附带 <span class="nw">Wilson 95% 区间</span>与「证据不足」标记，可交给 AI 做深度诊断。</p>
+        </div>
+      </article>
+
+      <article class="cap-card">
+        <div class="cap-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.2-4.8L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.2 4.8L20 16"/><path d="M20 20v-4h-4"/><path d="M9 12.5l2 2 4-4.5"/></svg>
+        </div>
+        <div class="cap-body">
+          <div class="cap-title-row"><h3 class="cap-title">今日复盘 · 间隔复习队列</h3></div>
+          <p class="cap-desc">按星级与上次复盘时间自动生成今日队列，先重做再对答案；未掌握 / 仍模糊 / 已掌握<span class="nw">三档结果</span>驱动掌握度与下次间隔，每题保留完整复盘时间线。</p>
+        </div>
+      </article>
+
+      <article class="cap-card">
+        <div class="cap-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.6"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><path d="M12 2.5v2.2M21.5 12h-2.2M12 21.5v-2.2M2.5 12h2.2"/></svg>
+        </div>
+        <div class="cap-body">
+          <div class="cap-title-row"><h3 class="cap-title">模型中心 · 数学建模框架</h3><span class="cap-tag">v2.0 建模</span></div>
+          <p class="cap-desc">校准闭环、诊断 2.0、提分模拟器、N1 配对实验与模型卡；AHP + 熵权 + TOPSIS、<span class="nw">蒙特卡洛</span>、Brier / ECE / BSS——会算、会标不确定、会被自己的历史检验。</p>
+        </div>
+      </article>
+
+      <article class="cap-card">
+        <div class="cap-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="8" rx="2"/><path d="M7 14h10v6H7z"/><path d="M17 11.5h.01"/></svg>
+        </div>
+        <div class="cap-body">
+          <div class="cap-title-row"><h3 class="cap-title">组卷打印 · 三种 A4 版式</h3><span class="cap-tag">1.13 优化</span></div>
+          <p class="cap-desc">只出题 / 题目 + 解析 / 只错因复盘；默认按最新录入排序，支持时间与复盘状态快捷筛选、<span class="nw">题目详情预览</span>、已选按录入时间重排，A4 自动分页并导出 PDF。</p>
+        </div>
+      </article>
+
+      <article class="cap-card">
+        <div class="cap-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4.4-1 10.2-10.2a2.12 2.12 0 0 0-3-3L5.4 16 4 20z"/><path d="M13.6 7.7l2.9 2.9"/></svg>
+        </div>
+        <div class="cap-body">
+          <div class="cap-title-row"><h3 class="cap-title">作文本 · AI 升格与导出</h3></div>
+          <p class="cap-desc">题目与手写正文识图或手打，实时统计字数；AI 生成诊断 → 完整升格稿 → 可迁移修改点，<span class="nw">不覆盖原文</span>；单篇或全部导出为自包含 HTML。</p>
+        </div>
+      </article>
+
+      <article class="cap-card">
+        <div class="cap-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/><path d="M8 14h3M13.5 14h2.5M8 17h3"/></svg>
+        </div>
+        <div class="cap-body">
+          <div class="cap-title-row"><h3 class="cap-title">成绩档案 · 考试安排</h3></div>
+          <p class="cap-desc">总分、位次、等级分、分差、班级对比灵活录入，成绩单截图识别自动填表；<span class="nw">大考与模拟考安排</span>进入 7 天计划，趋势分析与 AI 诊断全链路打通。</p>
+        </div>
+      </article>
+
+      <article class="cap-card">
+        <div class="cap-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c1.1 3.6 5.1 5.6 5.1 10.1a5.1 5.1 0 0 1-10.2 0c0-1.8.8-3.1 1.9-4.3.4 1.4 1.2 1.8 1.8 1.8C11.5 8.2 10.4 5.6 12 3z"/></svg>
+        </div>
+        <div class="cap-body">
+          <div class="cap-title-row"><h3 class="cap-title">学习签到 · 让进步被看见</h3></div>
+          <p class="cap-desc">每天录入至少 1 道错题自动点亮当天；连续天数、月度日历、周目标与 100 天里程碑，把长期坚持变成看得见的积累。</p>
+        </div>
+      </article>
+
+    </div>
+  </section>
+
+  <!-- 02 modeling -->
+  <section class="block">
+    <div class="sec-head">
+      <div class="sec-left"><span class="sec-no">02</span><h2>模型中心 · 数学建模</h2></div>
+      <div class="sec-note">入口：更多 → 模型中心 · 不凭感觉打分，把复习决策变成可检验的计算</div>
+    </div>
+    <div class="model-panel">
+      <div class="model-cols">
+        <div class="model-col">
+          <div class="model-no">M1</div>
+          <h3>校准闭环</h3>
+          <p>复盘前生成 p_good，<br>事后滚动计算 Brier、<br>对数损失、ECE、BSS，<br>并对照全局通过率、上次结果。</p>
+        </div>
+        <div class="model-col">
+          <div class="model-no">M2</div>
+          <h3>诊断 2.0</h3>
+          <p>六项指标 + AHP 矩阵 + 熵权<br>+ TOPSIS 给出复习优先级；<br>α 敏感性与排序稳定性直接标注，<br>证据不足不参与排名。</p>
+        </div>
+        <div class="model-col">
+          <div class="model-no">M3</div>
+          <h3>提分模拟器</h3>
+          <p>蒙特卡洛模拟分数分布、<br>各知识点期望提分与 7 天计划；<br>历史考试回测达标才启用，<br>否则如实标为「未校准情景」。</p>
+        </div>
+        <div class="model-col">
+          <div class="model-no">M4</div>
+          <h3>N1 实验</h3>
+          <p>配对随机交叉：精确 McNemar、<br>配对 bootstrap 95% CI、<br>RD / OR / MDE；不显著如实报告，<br>不写成「证明无效」。</p>
+        </div>
+        <div class="model-col">
+          <div class="model-no">M5</div>
+          <h3>模型卡</h3>
+          <p>版本、样本量、指标定义、<br>权重、随机种子、回测结论<br>与已知局限一目了然；<br>一键导出 Markdown / JSON。</p>
+        </div>
+      </div>
+      <div class="model-strip">
+        <span class="model-strip-tag">数据自动积累</span>
+        <span class="model-strip-text">今日复盘预测 · 主动拖动才记录的自评概率 · 模拟器回测 · N1 配对，四类样本进度在页内引导；<b>复盘预测样本 &lt; 30 只作观察、不进入主推荐</b>。可导出校准数据 CSV 与完整建模 JSON。</span>
+        <span class="model-pills"><span class="model-pill">只存本机</span><span class="model-pill">CSV / JSON 导出</span></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 03 AI & data principles -->
+  <section class="block">
+    <div class="sec-head">
+      <div class="sec-left"><span class="sec-no">03</span><h2>AI 与数据原则</h2></div>
+      <div class="sec-note">自带 Key · 主模型与识图分开配置 · 本机优先 · 跨端自由</div>
+    </div>
+    <div class="principles">
+
+      <div class="p-card p-light">
+        <div class="p-head">
+          <div class="p-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.9L18.7 9.7l-4.9 1.8L12 16.4l-1.8-4.9L5.3 9.7l4.9-1.8L12 3z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2z"/></svg>
+          </div>
+          <div>
+            <div class="p-title">AI 按需接入，能力分开配置</div>
+            <div class="p-sub">BRING YOUR OWN KEY · SIX PROVIDERS SUPPORTED</div>
+          </div>
+        </div>
+        <div class="notice">
+          <div class="notice-title">关于暂时关闭内置公共 API 体验通道</div>
+          <div class="notice-body">1.13 起客户端删除全部内置体验 Key，不再提供公共 API 体验通道；AI 功能（薄弱分析、错题精讲、<span class="nw">7 天计划</span>、AI 识图、作文升格）需填入自己的 API Key。旧版本保存过的内置体验 Key 升级后自动清空，自己的 Key 保持不变。</div>
+        </div>
+        <div class="bullets">
+          <div class="bullet"><span><b>六服务商教程内置</b>：DeepSeek（推荐）/ 智谱 GLM / 通义千问 / Moonshot / OpenAI / <span class="nw">自定义·本地模型</span>；首次引导与设置页共用官方入口、分步操作与计费安全提示。</span></div>
+          <div class="bullet"><span><b>主模型与识图分开配置</b>：主模型负责分析、精讲、7 天计划与作文升格；识图默认自建 GLM-OCR，<span class="nw">无需另申请识图 Key</span>，也可切换为 AI 视觉模型；思考强度可调，更省 token。</span></div>
+          <div class="bullet"><span><b>不填 Key 也能用</b>：智能录题（手动 / 离线 OCR）、今日复盘、组卷打印、成绩档案、模型中心等<span class="nw">核心功能</span>完全不依赖 API Key。</span></div>
+          <div class="bullet"><span><b>Key 只存本机</b>：可测试连接、显示 / 隐藏；导出备份与跨端同步均不包含 API Key 与同步密钥。</span></div>
+        </div>
+      </div>
+
+      <div class="p-card p-dark">
+        <div class="p-head">
+          <div class="p-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15" r="1.2" fill="currentColor" stroke="none"/></svg>
+          </div>
+          <div>
+            <div class="p-title">本机优先，跨端自由</div>
+            <div class="p-sub">YOUR DATA, ON YOUR OWN DEVICE</div>
+          </div>
+        </div>
+        <div class="bullets">
+          <div class="bullet"><span><b>无账号体系</b>：错题、成绩、作文、复盘与建模数据全部保存在本机 IndexedDB，无需注册、不上传云端。</span></div>
+          <div class="bullet"><span><b>备份与迁移</b>：JSON 导出 / 导入自动校验，schema v2 自动迁移旧数据；图片随错题保存，导出文件不含 API Key 与同步密钥。</span></div>
+          <div class="bullet"><span><b>自建跨端同步</b>：在一台 Mac 启动同步服务，Web / macOS / Windows / Android 在局域网内<span class="nw">合并错题</span>、成绩、考试、作文与建模数据。</span></div>
+          <div class="bullet"><span><b>原生代理与离线 OCR</b>：Electron / Android 内置本地代理避免 CORS；Tesseract.js 离线 OCR 断网可用，GLM-OCR 在线识别更准。</span></div>
+          <div class="bullet"><span><b>1.13 升级无痛</b>：错题、设置、AI 结果缓存与更新源全部沿用；旧版内置体验 Key 自动清空，<span class="nw">其余数据不受影响</span>。</span></div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- platforms -->
+  <section class="block" style="margin-top:42px;">
+    <div class="platform-panel">
+      <div class="platform-top">
+        <div class="platform-intro">
+          <h2>全平台 · v1.13</h2>
+          <div class="en">ONE BOOK, EVERY SCREEN</div>
+          <p>同一套数据结构与交互逻辑，移动端优先；桌面与 Android 支持应用内一键升级。</p>
+          <p><b>首次启动两步引导</b>：六选三选科组合 + 可选的 API Key 配置，可随时跳过。</p>
+          <p>在线识图只允许最新版本：1.12 及更早版本会被服务端停用并提示更新（HTTP 426），1.13 会发现新版本并弹出强制更新窗口。</p>
+        </div>
+        <div class="platform-cards">
+          <div class="plat-card">
+            <div class="plat-name">Web / PWA</div>
+            <div class="plat-meta">浏览器打开即用</div>
+            <div class="plat-desc">可安装为 PWA 应用到桌面或主屏；数据保存在本机浏览器 IndexedDB。</div>
+          </div>
+          <div class="plat-card">
+            <div class="plat-name">macOS（Intel）</div>
+            <div class="plat-meta">DMG 首次安装 · ZIP 应用内更新</div>
+            <div class="plat-desc">拖入 Applications 即可；Apple Silicon 需 Rosetta 2，或按 arm64 重新打包。</div>
+          </div>
+          <div class="plat-card">
+            <div class="plat-name">Windows（x64）</div>
+            <div class="plat-meta">免安装 ZIP · 解压即用</div>
+            <div class="plat-desc">解压即用，内置本地 AI 代理；未签名，SmartScreen 可能提示。</div>
+          </div>
+          <div class="plat-card">
+            <div class="plat-name">Android 10+</div>
+            <div class="plat-meta">APK · 约 6.6 MB</div>
+            <div class="plat-desc">拍照、相册、粘贴截图；支持<span class="nw">系统打印</span>与另存为 PDF，应用内更新 APK。</div>
+          </div>
+        </div>
+      </div>
+      <div class="platform-foot">
+        <div><b>下载</b><span class="sep">·</span>221.204.237.61/releases/latest/<span class="sep">·</span><b>更新源</b><span class="sep">·</span>updates.json（只保留最新版本）</div>
+        <div><b>源码</b><span class="sep">·</span><a href="https://github.com/jiangborui2009/errornotebook">github.com/jiangborui2009/errornotebook</a></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- footer -->
+  <footer>
+    <div class="foot-left">
+      <div class="foot-mark">拾</div>
+      <div>
+        <div class="foot-name">拾遗 · 高三全科错题本</div>
+        <div class="foot-sub">Web / PWA / macOS / Windows / Android · 本机优先 · 无账号体系 · v1.13 长期发行版</div>
+      </div>
+    </div>
+    <div class="foot-right">
+      <div><b>JUST-BETTER-REVIEW</b> · <span class="accent">拾遗</span></div>
+      <div>2026.12 · v1.13 长期发行版 · 为高三应试而生</div>
+    </div>
+  </footer>
+
+</div>
+<script>
+  window.addEventListener('load', () => {
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => {
+        document.title = 'H=' + document.querySelector('.poster').getBoundingClientRect().height;
+      });
+    } else {
+      document.title = 'H=' + document.querySelector('.poster').getBoundingClientRect().height;
+    }
+  });
+</script>
+</body>
+</html>

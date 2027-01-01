@@ -1,5 +1,6 @@
 import { GLMOCR_DEFAULT_TOKEN, GLMOCR_DEFAULT_URL } from '../lib/glmocr.js';
 import { DEFAULT_MODELING, N1_SEED } from '../lib/modeling/config.js';
+import { createEmptyTeach } from '../lib/teach.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -517,6 +518,7 @@ export function createInitialDB() {
     exams: [],
     examPlan: [],
     essays: [],
+    teach: createEmptyTeach(),
     n1: { seed: N1_SEED, pairs: [] },
     simulatorLogs: [],
     createdAt: new Date().toISOString(),
