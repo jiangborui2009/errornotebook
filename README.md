@@ -2,9 +2,57 @@
 
 面向高三语数英 + 物化生史地政六选三的纯应试错题本。当前交付 **Web / PWA / macOS（Intel）/ Windows（x64）/ Android** 版本，移动端优先。
 
-本次更新重点（1.13）：**暂时关闭内置公共 API 体验通道**（删除内置体验 Key，改为填入自己的 API Key，并新增完整的获取教程与公告）+ **组卷打印选题优化**（按录入时间排序、时间/状态快捷筛选、题目详情预览、已选按录入时间重排）。当前版本 **1.13**。
+本次更新重点（1.14beta）：**界面改版**（墨色 + 单一靛蓝、克制毛玻璃与微动效、流畅度与方向修正、新图标）+ 新增 **「讲题台」** 教师工具（试用版）+ **匿名使用统计**（可关闭）+ **更新渠道**（LTS / Beta 双轨，1.13.1 长期支持版 / 1.14beta 测试版可随时切换）+ 新增独立产品线 **「拾遗控制台」**（macOS + Android，只看 OCR 使用次数）。
 
-> 完整功能说明（1.0.2 基线）：[docs/功能说明-1.0.2.md](docs/功能说明-1.0.2.md)；1.0.3–1.13 新增内容见下方「1.13 更新重点」「1.12 更新重点」「1.11 更新重点」「1.0.10 更新重点」「1.0.9 更新重点」「1.0.8 更新重点」「1.0.7 更新重点」「1.0.6 更新重点」「1.0.5 更新重点」「首次使用引导与选科」「菜单结构」和「验证记录」。
+当前状态：`main` 分支为 **1.14beta** 测试版，可一键回到 **1.13.1 LTS**；LTS 维护版 **1.13.1** 在 `lts/1.13` 分支继续维护（只含更新渠道，界面与功能同 1.13，1.13 可通过应用内更新升级到它）。
+
+> 完整功能说明（1.0.2 基线）：[docs/功能说明-1.0.2.md](docs/功能说明-1.0.2.md)；1.0.3–1.14beta 新增内容见下方「1.14beta 更新重点」「1.13 更新重点」「1.12 更新重点」「1.11 更新重点」「1.0.10 更新重点」「1.0.9 更新重点」「1.0.8 更新重点」「1.0.7 更新重点」「1.0.6 更新重点」「1.0.5 更新重点」「首次使用引导与选科」「菜单结构」和「验证记录」。
+
+## 1.14beta 更新重点
+
+### 1. 界面改版与交互 / 流畅度优化
+
+- **新版视觉**：墨色（近黑）为主 + 单一靛蓝强调色，语义色降低饱和度；侧栏与卡片用半透明渐变 + 高光描边模拟玻璃，只有弹窗 / 抽屉 / 移动端顶栏底栏等悬浮层保留 14px 毛玻璃；全站小字统一放大到 11–13px。样式集中在 `src/styles-1.14.css`（在 `src/main.jsx` 中后于 `styles.css` 引入），旧样式仅做必要最小调整。
+- **动效方向与流畅度修正**：去掉环境光 110px 高斯模糊与内容卡片逐张 `backdrop-filter`、去掉 `filter: blur()` 入场与列表逐行延迟入场，阴影过渡改为位移 / 边框过渡；**悬停扫光只在移入时触发**，移出不再反向扫；修复侧栏导航项移出时闪出黑色块、所有图标被一律旋转 90° 等问题；触屏设备关闭 hover 位移；保留并遵循 `prefers-reduced-motion`。
+- **应用图标重设计**：墨色玻璃底 + 靛蓝「拾」字印章 + 「错题本」；`public/icons/{icon.svg,icon-192,icon-512}`、`android/res/mipmap-*/ic_launcher.png`、macOS `.icns`、Windows `.ico` 与 PWA manifest 全部同步；原生壳启动底色、状态栏与 theme-color 统一为 `#EEF0F4`，Electron UA 更新为 `ShiyiDesktop/1.14beta` / `ShiyiUpdater/1.14beta`。
+- 图表配色改为单色体系（雷达、趋势、环形图）；功能、数据结构、打印版式与 1.13 兼容，覆盖安装不丢数据。
+
+### 2. 讲题台（教师工具 · 试用版）
+
+新增 `src/views/TeachPlan.jsx`、`src/components/teach/*`、`src/lib/teach.js`、`teachAI.js`、`teachImage.js`、`src/styles-teach.css`、`src/data/teachDemo.js`，数据存于 `db.teach`（备份 / 导入 / 同步结构兼容，旧数据自动补空结构）。
+
+- **录入**：试卷（名称、日期、参与总人数）与错题（题号、答错人数、原题文本 / 图片、正确答案、考点标签、答错学生名单）。答错学生名单支持换行 / 逗号 / 顿号分隔，自动去重；题号支持 `3`、`3.`、`第3题` 等归一化。
+- **讲题优先级建议**：按「答错人数 × 0.7 + 最近权重 × 0.3」排序（`WEIGHT_WRONG=0.7`、`WEIGHT_RECENT=0.3`），提高最近试卷题目的权重；排序只是建议，教师可拖动 / 上下移动、设必讲、选入讲稿、暂时移除并恢复。未录入参与总人数时不估算错误率，只显示答错人数。
+- **讲解草稿**：每题可填「讲解步骤 / 常见错误 / 追问变式 / 建议答案」；配置 API Key 后可让 AI 生成草稿，结果一律标注「AI 草稿，需教师核对」，答案不确定时不编造、留空待教师补充；教师核对后才变为已核对。
+- **讲稿与导出**：左侧题目勾选后汇总为讲稿预览，支持打印 / 导出（`TeachScriptDocument`，复用 A4 打印隔离流程）；演示数据全部虚构并标记 `isDemo`，界面与导出稿显示「虚构演示数据」，可一键移除。
+- **明确不做**：知识点自动推断、跨试卷题号归并、学生个人能力诊断、缺少总人数时的错误率估算。
+
+### 3. 匿名使用统计与统计页升级
+
+- **客户端**（`src/lib/deviceId.js`）：首次启动生成随机 UUID v4 安装标识存 localStorage（`shiyi_install_id_v1`，非硬件标识）；OCR 请求带 `X-Shiyi-Platform` / `X-Shiyi-Device`，检查更新给 `updates.json` 拼 `?v=&p=&d=`；Electron / Android 本地代理透传；**设置 → 本地数据与备份 → 匿名使用统计** 默认开启，可随时关闭（关闭后不再发送设备号与平台；`X-Shiyi-Version` 因服务端版本门槛保留）。
+- **不采集**：账号（无账号体系）、题目、图片、成绩、作文、复习记录、AI Key、设备硬件标识；`X-Shiyi-Version`、`X-Shiyi-Platform` 与匿名安装标识只用于统计使用量。
+- **服务端**：nginx `/etc/nginx/conf.d/glmocr.conf` 的 `log_format shiyi_ext` 在 combined 后追加版本 / 平台 / 匿名设备三个字段；`ocr_stats.py` 升级 v2（`shiyi-ocr-stats.service`），页面 <http://221.204.237.61/glmocr/stats> 与 `/glmocr/stats.json` 在原有 OCR 次数之外新增：按版本 / 平台分布、匿名活跃设备（今日 / 7 天 / 30 天 / 累计 / 今日新增 / 次日留存 / 7 日留存 / 近 14 天序列）、启动检查次数（`/updates.json`）。设备号只落 SHA-256 前 12 位，维度明细保留 60 天；旧字段完全兼容。详见 [docs/1.14beta-匿名统计说明.md](docs/1.14beta-匿名统计说明.md)。
+- 实测（发布前）：带 1.14beta 版本头 + 平台 + 设备头发起真实 OCR，统计 `total 18 → 19`、`byVersion` 出现 `1.14beta`、`byPlatform` 增加 `macos`、`devices.total/activeToday/newToday = 1`；浏览器发出的更新检查带 `?v=1.14beta&p=macos&d=<uuid>` 并正确入账。
+
+### 4. 更新渠道：LTS 1.13.1 长期保留 + Beta 测试版
+
+- **双渠道**：`updates.json` 顶层 `latest` / `downloads` 对应当前 LTS，新增 `channels.lts`（1.13.1）与 `channels.beta`（1.14beta，下载指向 `/releases/beta/1.14beta/`）；「设置 → 版本与更新 → 更新渠道」可在「稳定版 LTS（1.13.1）」与「Beta 测试版（1.14beta）」间切换。默认渠道：版本号含 `beta` → Beta，否则 LTS。
+- **1.13 也能应用内更新**：旧 1.13 不识别 `channels`，因此在 `lts/1.13` 分支 backport 渠道功能并发布 **1.13.1 LTS 维护版**（只新增渠道选择与更新器适配，界面 / 功能 / 数据同 1.13，无讲题台 / 新 UI / 匿名统计）。`updates.json` 顶层 `latest=1.13.1` → 1.13 收到原有更新弹窗 → 应用内一键升级到 1.13.1；升级后默认留在 LTS，不会收到测试版推送。
+- **1.13.1 → Beta**：在设置里切到 Beta → 检查更新发现 `1.14beta` → 一键升级（数据保留）；**1.14beta → LTS**：不再收到测试更新，设置页提示当前测试版高于 LTS，并给出 1.13.1 安装包下载链接（降级前请先导出备份，1.13.1 不认识讲题台等 1.14 数据）。
+- **服务端**：`/releases/latest/` 放 1.13.1 四包（旧 1.13 四包归档在 `/releases/1.13/`）；Beta 在 `/releases/beta/1.14beta/`；nginx OCR 放行正则 `^(1\.13(\.[0-9]+)?|[0-9]+\.[0-9]+beta)$`（1.13 系列 LTS + 任意 `x.ybeta`，以后发新 beta / 1.13.x 无需改 nginx），1.12 及更早、`1.13-beta`、非 beta 正式版仍返回 426。
+- **Android versionCode 顺序**：1.13=15 → 1.13.1=17 → 1.14beta=18（保证一路覆盖安装）。详见 [docs/1.14beta-更新渠道说明.md](docs/1.14beta-更新渠道说明.md)，1.13.1 的源码改动另存于 [docs/1.13.1-LTS.patch](docs/1.13.1-LTS.patch)。
+
+### 5. 独立产品线「拾遗控制台」
+
+- 新增 `console/` 目录（独立于错题本，与主应用不共享数据）：只看真实 OCR 使用次数，**只做 macOS 与 Android**。
+- 界面：今日 / 昨日 / 近 7 天 / 近 30 天 / 累计、近 14 天柱状图、30 秒自动刷新、手动刷新、断网缓存与失败提示，适配 390px 手机宽度；数据直连 `/glmocr/stats.json`（macOS 走 Electron IPC，Android 走 Java Bridge），不采集题目、用户或 Key。
+- 产物在 `release/console/1.0.0/`（DMG / ZIP / APK，独立签名 `console/android/keys/console-release.jks` 已 gitignore）；说明见 [console/README.md](console/README.md)。
+
+### 6. 版本与构建
+
+- 版本：`package.json` / `APP_VERSION` = **1.14beta**；Electron UA `ShiyiDesktop/1.14beta`、`ShiyiUpdater/1.14beta`；Android `versionName 1.14beta / versionCode 18`；macOS / Windows 应用包元数据 1.14。
+- 构建脚本改为从 `package.json` 读取 `VERSION`（可用 `VERSION=...` 覆盖），产物目录 `release/v${VERSION}/`；1.13.1 LTS 用 `VERSION_CODE=17` 在 `lts/1.13` 分支构建。
+- 本地产物：`release/v1.14beta/`、`release/v1.13.1/`、`release/console/1.0.0/`（均不进 Git）；标签 `v1.14beta`、`v1.13.1`。
 
 ## 1.13 更新重点
 
@@ -207,18 +255,31 @@
 
 ## 已打包产物
 
-安装包托管在 [服务器安装包列表](http://221.204.237.61/releases/latest/)（服务器只保留最新版本）；本机 1.13 全平台产物在 `release/v1.13/`（不进 Git），1.12 及更早版本保留在 `release/v1.12/`、`release/v1.11/`、`release/v1.0.10/` 等目录与 `release/archive/`。
+服务器按渠道托管：**LTS 稳定版** 在 [/releases/latest/](http://221.204.237.61/releases/latest/)（当前 1.13.1），**Beta 测试版** 在 [/releases/beta/1.14beta/](http://221.204.237.61/releases/beta/1.14beta/)；旧 1.13 四包归档在 [/releases/1.13/](http://221.204.237.61/releases/1.13/)。本机产物（不进 Git）：`release/v1.14beta/`、`release/v1.13.1/`、`release/console/1.0.0/`。
+
+**LTS 稳定版 1.13.1（1.13 长期支持线，界面 / 功能同 1.13 + 更新渠道）**
 
 | 平台 | 文件（服务器 /releases/latest/） | 说明 |
 | --- | --- | --- |
-| macOS（Intel） | [Shiyi-1.13-macOS-x64.dmg](http://221.204.237.61/releases/latest/Shiyi-1.13-macOS-x64.dmg)（[.zip 自动更新用](http://221.204.237.61/releases/latest/Shiyi-1.13-macOS-x64.zip)） | 拖入 Applications 即可；旧版可在 App 内一键更新 |
-| Windows（x64） | [Shiyi-1.13-Windows-x64.zip](http://221.204.237.61/releases/latest/Shiyi-1.13-Windows-x64.zip) | 解压后双击 `拾遗错题本-1.13.exe`，免安装 |
-| Android 10+ | [Shiyi-1.13-android.apk](http://221.204.237.61/releases/latest/Shiyi-1.13-android.apk) | 传到手机，允许安装未知应用后直接安装 |
+| macOS（Intel） | [Shiyi-1.13.1-macOS-x64.dmg](http://221.204.237.61/releases/latest/Shiyi-1.13.1-macOS-x64.dmg)（[.zip 自动更新用](http://221.204.237.61/releases/latest/Shiyi-1.13.1-macOS-x64.zip)） | 拖入 Applications 即可；1.13 可在 App 内一键更新 |
+| Windows（x64） | [Shiyi-1.13.1-Windows-x64.zip](http://221.204.237.61/releases/latest/Shiyi-1.13.1-Windows-x64.zip) | 解压后双击 `拾遗错题本-1.13.1.exe`，免安装 |
+| Android 10+ | [Shiyi-1.13.1-android.apk](http://221.204.237.61/releases/latest/Shiyi-1.13.1-android.apk) | versionCode 17，与 1.13 同签名，可覆盖安装 |
+
+**Beta 测试版 1.14beta（界面改版 / 讲题台 / 匿名统计 / 更新渠道）**
+
+| 平台 | 文件（服务器 /releases/beta/1.14beta/） | 说明 |
+| --- | --- | --- |
+| macOS（Intel） | [Shiyi-1.14beta-macOS-x64.dmg](http://221.204.237.61/releases/beta/1.14beta/Shiyi-1.14beta-macOS-x64.dmg)（[.zip 自动更新用](http://221.204.237.61/releases/beta/1.14beta/Shiyi-1.14beta-macOS-x64.zip)） | 覆盖安装，数据保留 |
+| Windows（x64） | [Shiyi-1.14beta-Windows-x64.zip](http://221.204.237.61/releases/beta/1.14beta/Shiyi-1.14beta-Windows-x64.zip) | 解压后双击 `拾遗错题本-1.14beta.exe` |
+| Android 10+ | [Shiyi-1.14beta-android.apk](http://221.204.237.61/releases/beta/1.14beta/Shiyi-1.14beta-android.apk) | versionCode 18，与 1.13 / 1.13.1 同签名，可覆盖安装 |
+
+**独立控制台 1.0.0（只看 OCR 次数）**：`release/console/1.0.0/拾遗控制台-1.0.0-{macOS-x64.dmg,macOS-x64.zip,android.apk}`，独立签名，不随错题本渠道更新。
 
 > 各平台的数据相互独立。换端时在「设置 → 导出备份」导出 JSON，再在新端导入即可。API Key 不写入备份。
-> 1.0.6–1.12 老用户：打开应用或切回窗口会收到「发现新版本 v1.13」横幅与系统通知，点「立即更新并重启 / 立即下载并安装」即可升级；1.12 及更早版本识图会被服务端停用并提示更新（HTTP 426）。1.0.4 / 1.0.5 老用户请手动下载安装一次 1.13。数据、设置与 AI 缓存都会保留；1.0.4–1.12 保存过的内置体验 Key 升级后会自动清空，请按引导/设置里的教程填入自己的 API Key。
-> 如果已经装过旧版：macOS 先完全退出旧版 App 再覆盖安装；Windows 覆盖解压到旧版目录即可；Android 用同一签名的新 APK 直接覆盖安装即可，数据会保留。
-> Windows 版请解压完整 ZIP 后运行文件夹里的 `拾遗错题本-1.13.exe`，不要只单独拷贝 exe（需要同目录的 dll、pak、locales、resources）。
+> **1.13 用户**：打开应用会收到更新提示，一键应用内升级到 **1.13.1 LTS**（强制的弹窗来自旧 1.13 代码；升级后仍是 LTS，不会被推测试版）。**1.13.1 用户**：设置 → 版本与更新 → 更新渠道，默认「稳定版 LTS（1.13.1）」；想尝鲜可切「Beta 测试版（1.14beta）」→ 检查更新 → 一键升级；随时可切回 LTS。
+> **1.14beta 用户**：可保留 Beta 接收后续测试版，也可切回 LTS 并下载 1.13.1 安装包覆盖（降级前请先导出备份，1.13.1 不认识讲题台等 1.14 新增数据）。
+> **1.12 及更早**：识图会被服务端停用并提示更新（HTTP 426），请先手动安装 1.13.1 LTS 或 1.14beta。数据、设置与 AI 缓存都会保留；1.0.4–1.12 保存过的内置体验 Key 会自动清空，请按教程填入自己的 API Key。
+> Windows 版请解压完整 ZIP 后运行文件夹里的 exe，不要只单独拷贝 exe（需要同目录的 dll、pak、locales、resources）。
 
 ## 立即运行
 
@@ -253,8 +314,8 @@ pnpm test      # 数据/OCR/筛选/统计冒烟测试
 
 ## 菜单结构（1.0.4 精简，1.0.5 沿用）
 
-- **桌面侧栏**：总览 / 错题库 / 今日复盘 / 作文本 / 组卷打印 5 个主入口；「更多」可折叠展开，收纳薄弱分析、成绩档案、学习签到；设置固定在底部。当处于「更多」里的页面或从总览跳转过去时，菜单会自动展开并高亮当前页。
-- **移动端底栏**：总览 / 错题 / 复盘 / 作文 + 更多（共 5 项）；点「更多」弹出面板，包含组卷打印、薄弱分析、成绩档案、学习签到、设置，并保留对应角标 / 红点提示。
+- **桌面侧栏**：总览 / 错题库 / 今日复盘 / 作文本 / 组卷打印 5 个主入口；「更多」可折叠展开，收纳薄弱分析、成绩档案、学习签到；**「教师工具」分组的「讲题台」**（1.14beta 新增，试用版）；设置固定在底部。当处于「更多」里的页面或从总览跳转过去时，菜单会自动展开并高亮当前页。
+- **移动端底栏**：总览 / 错题 / 复盘 / 作文 + 更多（共 5 项）；点「更多」弹出面板，包含组卷打印、薄弱分析、成绩档案、学习签到、**讲题台**、设置，并保留对应角标 / 红点提示。
 - 所有旧路由 hash（如 `#/analysis`、`#/exams`、`#/checkin`）保持可用，总览卡片、AI 弹窗等入口不受影响。
 
 ## 已实现功能
@@ -386,6 +447,16 @@ pnpm test      # 数据/OCR/筛选/统计冒烟测试
 
 ![作文本](docs/screenshots/essays.png)
 
+### 10. 讲题台（1.14beta，教师工具 · 试用版）
+
+见上方「1.14beta 更新重点 · 2. 讲题台」。要点：沿用本机优先的 IndexedDB 数据结构（`db.teach`），不进 AI 也能手动完成录入、排序、草稿与打印；AI 草稿需配置 API Key，生成结果始终标注「AI 草稿，需教师核对」，答案不确定时留空不编造；演示班级全部为虚构数据并显式标记，可一键移除。
+
+### 11. 匿名使用统计、更新渠道与控制台（1.14beta）
+
+- **匿名使用统计**：设置 → 本地数据与备份 → 匿名使用统计（默认开）可关闭；只上报随机安装标识、版本与平台，不采集题目 / 图片 / 成绩 / API Key。服务端统计页 <http://221.204.237.61/glmocr/stats> 可查看 OCR 次数、版本 / 平台分布、匿名活跃设备与留存。
+- **更新渠道**：设置 → 版本与更新 → 更新渠道；LTS 1.13.1 长期保留，Beta 1.14beta 独立分发；切换后立即按对应渠道检查更新。
+- **拾遗控制台**：独立 macOS / Android 应用，只读 `/glmocr/stats.json` 展示 OCR 使用次数，详见 `console/README.md`。
+
 ## 目录结构
 
 ```text
@@ -393,11 +464,15 @@ pnpm test      # 数据/OCR/筛选/统计冒烟测试
 ├── index.html
 ├── src
 │   ├── App.jsx                 # 壳、路由、状态与全局动作
-│   ├── styles.css              # 视觉系统、响应式、打印样式
+│   ├── styles.css              # 1.13 视觉系统、响应式、打印样式
+│   ├── styles-1.14.css         # 1.14beta 墨色 + 靛蓝玻璃改版（后于 styles.css 引入）
+│   ├── styles-teach.css        # 讲题台样式
 │   ├── components              # 图表、抽屉、弹窗、首次引导、录题、打印文档、更新横幅/弹窗
+│   │   └── teach/              # 讲题台录入弹窗、表单字段、讲稿打印文档
 │   ├── data
 │   │   ├── taxonomy.js         # 九科知识点、选科逻辑、错因、难度、离线归类器
 │   │   ├── exams.js            # 考试类型、默认满分、成绩学科
+│   │   ├── teachDemo.js        # 讲题台虚构演示班级（isDemo 标记）
 │   │   └── seed.js             # 默认设置与测试用示例数据（不预置到初始库）
 │   ├── lib
 │   │   ├── stats.js            # 掌握度/薄弱分析/趋势/筛选
@@ -406,36 +481,40 @@ pnpm test      # 数据/OCR/筛选/统计冒烟测试
 │   │   ├── ocr.js              # Tesseract 初始化、图片压缩、文本分区
 │   │   ├── glmocr.js           # 自建 GLM-OCR 客户端、Markdown 清洗与表格提取
 │   │   ├── examOCR.js          # 成绩单两张表的 Markdown/HTML 解析
+│   │   ├── deviceId.js         # 1.14beta：匿名安装标识、平台识别、统计开关
+│   │   ├── teach.js            # 讲题台纯逻辑：优先级、名单去重、讲稿 HTML、演示合并
+│   │   ├── teachAI.js          # 讲题台 AI 草稿（需 Key，标注需教师核对）
+│   │   ├── teachImage.js       # 讲题台题目图片压缩
 │   │   ├── aiCache.js         # AI 结果本机缓存（命中复用、30 天过期、最多 60 条）
-│   │   ├── updates.js          # 版本比较、更新清单解析与公告过滤（更新源：自建服务器）
+│   │   ├── updates.js          # 版本比较、更新清单解析、LTS/Beta 渠道与公告过滤（更新源：自建服务器）
 │   │   ├── updater.js          # 应用内更新：平台选择、桌面/Android 桥接与 Web 下载兜底
 │   │   ├── ai.js               # OpenAI 兼容 API 封装、思考强度与 Prompt
 │   │   ├── sync.js             # 自建同步的合并与 push/pull
 │   │   └── storage.js          # 本地存储、导入导出
-│   └── views                   # 总览/错题库/作文/组卷/分析/成绩/复盘/签到/设置
-├── updates.json                # 联网更新清单（最新版本 / 更新说明 / 服务器下载地址 / 推送公告）
+│   └── views                   # 总览/错题库/作文/组卷/分析/成绩/复盘/签到/讲题台/设置
+├── updates.json                # 联网更新清单（顶层=LTS 1.13.1；channels.lts / channels.beta；公告）
 ├── public
 │   ├── ocr                     # 离线 OCR worker、WASM、chi_sim/eng 模型
 │   ├── icons                   # PWA 图标
 │   ├── manifest.webmanifest
 │   └── sw.js
-├── electron                    # macOS / Windows 桌面壳、静态服务、AI 代理
+├── electron                    # macOS / Windows 桌面壳、静态服务、AI 代理（透传版本/匿名统计头）
 ├── android                     # Android WebView 壳、本地服务、打印/相机/代理、APK 更新下载与安装
-├── scripts                     # 冒烟测试、make-ico、macOS / Windows / Android 打包脚本
+├── console                     # 独立产品线「拾遗控制台」（只读 OCR 次数；macOS Electron + Android 壳）
+├── scripts                     # 冒烟测试、make-ico、macOS / Windows / Android 打包脚本（从 package.json 读版本）
 ├── sync-server                 # 自建跨端同步服务（Python 标准库）
 ├── release                     # 打包产物（不进仓库）
-│   ├── v1.0.8                  # 当前版全平台成品：DMG / ZIP / Windows ZIP / APK / 安装说明
-│   ├── v1.0.7                  # 上一版全平台成品
-│   ├── v1.0.6                  # 更早版本全平台成品
-│   ├── v1.0.5                  # 更早版本全平台成品
-│   ├── v1.0.4                  # 更早版本全平台成品
-│   └── archive                 # 旧版本归档：v1.0.2 / v1.0.3
-└── docs                        # 功能说明、项目介绍图、GIT上传说明与 screenshots/ 截图
+│   ├── v1.14beta               # 当前 Beta 全平台成品：DMG / ZIP / Windows ZIP / APK / 安装说明
+│   ├── v1.13.1                 # LTS 维护版全平台成品（与 1.13 同界面 + 更新渠道）
+│   ├── console/1.0.0           # 拾遗控制台 macOS / Android 成品
+│   └── archive                 # 旧版本归档（v1.0.x 等）
+└── docs                        # 功能说明、更新渠道 / 匿名统计说明、项目说明海报、GIT上传说明与 screenshots/
 ```
 
 ## OCR 与 AI 识图
 
 - **GLM-OCR（默认，优先推荐）**：题目、答案、作文与成绩单统一走自建 GLM-OCR。服务端 `221.204.237.61` 用 Ollama（Vulkan GPU）跑 `glm-ocr:latest` + `glmocr.server` 做版面分析与文字识别，nginx 80 端口以 `POST /glmocr/parse` + Bearer Token 暴露；应用在设置页配置服务地址与密钥。桌面 / Android 经本地代理转发，Web 直连（已开 CORS）。服务端启动脚本在服务器 `/home/songze/glm-ocr/start_ocr_service.sh`。
+- **版本门槛（1.14beta 起双渠道）**：nginx 只放行 `X-Shiyi-Version` 为 1.13 系列 LTS（1.13 / 1.13.1 / 1.13.x）或任意 `x.ybeta`（如 1.14beta）的请求；1.12 及更早、`1.13-beta`、非 beta 正式版仍返回 **426 + 中文更新提示**。1.14beta 客户端识图时还会附带 `X-Shiyi-Platform` / `X-Shiyi-Device`（可在设置关闭），仅用于匿名统计。
 - **AI 视觉模型（备用）**：可在「识图引擎」切回，支持智谱 / 通义 / Kimi / OpenAI；智谱 `glm-4v-flash` 目前免费。
 - **离线 OCR**：模型/核心在 `public/ocr/`，约 10 MB；中文科目用 `chi_sim`，英语科目用 `eng`；首次加载语言包后离线可用。
 - 数学/物理公式仍建议人工核对；GLM-OCR 与 AI 识图通常比离线 OCR 准，但不能保证 100%。
@@ -448,30 +527,32 @@ pnpm test      # 数据/OCR/筛选/统计冒烟测试
 
 ### macOS（Intel）
 
-产物：`release/v1.0.8/拾遗错题本-1.0.8-macOS-x64.dmg`、`.zip`。
+产物：`release/v${VERSION}/拾遗错题本-${VERSION}-macOS-x64.dmg`、`.zip`（当前 `VERSION=1.14beta`，1.13.1 LTS 在 `lts/1.13` 分支以 `VERSION=1.13.1` 构建）。
 
 ```bash
 ./scripts/build-macos.sh
+VERSION=1.13.1 ./scripts/build-macos.sh   # 可选：覆盖版本号
 ```
 
-脚本会重新构建 Web 产物、生成图标、用 Electron 打包 `.app`、ad-hoc 签名，并输出 DMG / ZIP，完成后自动清理 `release/` 下的中间目录。前置：Node 20+（项目内 `.runtime/node` 已替换为 x64）、已执行 `pnpm install`。
+脚本从 `package.json` 读取版本（`BUNDLE_VERSION` 去掉 beta 等后缀用于应用包元数据），重新构建 Web 产物、生成图标、用 Electron 打包 `.app`、ad-hoc 签名，并输出 DMG / ZIP，完成后自动清理 `release/` 下的中间目录。前置：Node 20+（项目内 `.runtime/node` 已替换为 x64）、已执行 `pnpm install`。
 
 ### Windows（x64）
 
-产物：`release/v1.0.8/拾遗错题本-1.0.8-Windows-x64.zip`（解压后双击 `拾遗错题本-1.0.8.exe`，免安装）。
+产物：`release/v${VERSION}/拾遗错题本-${VERSION}-Windows-x64.zip`（解压后双击 `拾遗错题本-${VERSION}.exe`，免安装）。
 
 ```bash
 ./scripts/build-windows.sh
 ```
 
-脚本会重新构建 Web 产物、用 `scripts/make-ico.mjs` 生成多尺寸 `.ico`，再用 Electron Packager 打出 Windows x64 免安装目录并压缩为 ZIP，完成后自动清理 `release/` 下的中间目录。在 macOS 上即可交叉打包，首次运行会从 `ELECTRON_MIRROR`（默认 npmmirror）下载 Windows 版 Electron。前置：Node 20+、macOS 的 `sips`（生成各尺寸图标）、Python 3（生成带 UTF-8 文件名标记的 ZIP）。Windows 包未做代码签名，首次运行可能触发 SmartScreen 提示。
+脚本从 `package.json` 读取版本（exe 版本资源用纯数字 `BUNDLE_VERSION`），重新构建 Web 产物、用 `scripts/make-ico.mjs` 生成多尺寸 `.ico`，再用 Electron Packager 打出 Windows x64 免安装目录并压缩为 ZIP，完成后自动清理 `release/` 下的中间目录。在 macOS 上即可交叉打包，首次运行会从 `ELECTRON_MIRROR`（默认 npmmirror）下载 Windows 版 Electron。前置：Node 20+、macOS 的 `sips`（生成各尺寸图标）、Python 3（生成带 UTF-8 文件名标记的 ZIP）。Windows 包未做代码签名，首次运行可能触发 SmartScreen 提示。
 
 ### Android（10+）
 
-产物：`release/v1.0.8/拾遗错题本-1.0.8-android.apk`（versionCode 9，versionName 1.0.8，minSdk 29，targetSdk 34）。
+产物：`release/v${VERSION}/拾遗错题本-${VERSION}-android.apk`（当前 1.14beta：versionCode 18，versionName 1.14beta；1.13.1 LTS：versionCode 17；minSdk 29，targetSdk 34；签名用 `android/keys/shiyi-release.jks`，与 1.13 相同）。
 
 ```bash
 ANDROID_SDK_ROOT=/path/to/android-sdk JAVA_HOME=/path/to/jdk17 ./scripts/build-android.sh
+VERSION_CODE=17 ./scripts/build-android.sh   # 可选：覆盖 versionCode（默认 18，顺序 15→17→18）
 ```
 
 前置：JDK 17、Android SDK Platform 34、Build-Tools 34.0.0。脚本直接调用 `aapt2 / javac / d8 / zipalign / apksigner`，不依赖 Gradle 和 Android Studio。若未设置环境变量，脚本默认读取 `/tmp/android-setup/sdk` 与 `/tmp/android-setup/jdk/Contents/Home`。
@@ -529,6 +610,9 @@ ANDROID_SDK_ROOT=/path/to/android-sdk JAVA_HOME=/path/to/jdk17 ./scripts/build-a
 - 1.11：`node scripts/smoke.mjs` 新增自动分题（题号链、括号小问不误拆、小数/时间排除、从第 12 题开始、GLM-OCR 版面 bbox 并集与像素坐标换算）与建模导出（CSV 列/BOM/Brier、JSON 结构）断言并全部通过；Electron 预览端到端实测（模拟 GLM-OCR 响应 + 画布上传多题照片）：勾选 3 题→取消第 2 题→分条录入 2 道，错题库 24→26 条，两条均带 `splitFrom`、数学知识点与按题裁剪的 JPEG 原图；复盘实测不拖自评滑块只写 `predictedP`、拖动到 85% 后写入 `confidenceP=0.85`；模型中心显示数据收集进度（预测/自评/回测/N1）与导出按钮，校准报告正常。三端 1.11 包生成并校验（macOS CFBundle 1.11、Windows asar 内置 `ShiyiDesktop/1.11` 与 1.11 前端、Android versionCode 12 / versionName 1.11 / 同签名 v3 证书一致）；服务器 `/releases/latest/` 为 1.11 四包（SHA-256 与本地一致），nginx 门槛 1.11：无头与 1.0.10 头返回 426 中文提示，1.11 头可穿透；线上 `updates.json.latest = 1.11`。
 - 1.12：`node scripts/smoke.mjs` 新增版面块/纯文本 LaTeX 转换断言（`f(x)=(x²-1)/(x+1)`、`aₙ₊₁=2aₙ+1`、`∑ᵢ₌₁ⁿ aᵢ` 等）并通过；Electron 预览端到端实测逐题核对流程：勾选 3 题点「核对并录入所选」后题库仍为 24 条（未直接入库），逐题修改题干/答案/我的答案/解析/错因/来源/D4/错误类型/标签后保存 → 第 1 题生效且自动进入第 2 题，测「返回勾选」后原图恢复且无保存，Q2 保存后 26 条，点回第 1 题改答案并「保存修改」仍为 26 条（不重复）且答案更新，Q3「保存并完成」后 27 条、3 条均带 splitFrom 与裁剪 JPEG 图；勾选面板、核对条与表单里公式均已转为可读符号。
 - 1.13：`node scripts/smoke.mjs` 通过（新增 1.13 feed / 公告分流：1.12 仍见旧公告+关停公告、1.13 见关停公告+1.13 公告、关停公告 6 行正文、旧内置 Key 指纹迁移清空与自己的 Key 保留、六服务商教程数据断言）；Electron 实测：1.12 种子设置（旧 DeepSeek / 智谱内置 Key）升级后两输入框自动清空且可正常显示/隐藏，设置页与首次引导第 2 步显示「公共 API 体验通道已暂时关闭」提示与 DeepSeek 5 步获取教程（3 条计费/安全提示、官方链接），全程无「使用测试 Key」入口；三端 1.13 包校验（macOS CFBundle 1.13；Windows `拾遗错题本-1.13.exe`；Android versionCode 15 / versionName 1.13、与 1.12 同签名 v3 证书；三端包内均无旧 DeepSeek/智谱 Key 与 `TEST_AI_KEYS`，含公告与教程文案）；服务器 `/releases/latest/` 为 1.13 四包（SHA-256 与本地一致）、旧 1.12 与 beta 渠道 404；nginx 门槛 1.13：1.12 / 1.13-beta / 1.11 / 无版本头均返回 426 中文提示，1.13 头可穿透；线上 `updates.json.latest = 1.13`，1.12 用户 `hasUpdate=true`、1.13 `hasUpdate=false`。
+- 1.13.1 LTS（`lts/1.13` 分支）：`node scripts/smoke.mjs` 通过（含渠道解析、1.13→1.13.1 可升级、1.13.1+LTS 不提示、1.13.1+Beta 可升级 1.14beta、1.14 尝鲜公告等断言）；无头浏览器实测 1.13.1 设置页显示「更新渠道」按钮、默认 LTS、状态「已是最新 LTS 版本 v1.13.1」，切 Beta 后弹出「必须更新到 v1.14beta」且内容为 1.14beta 更新说明，无 console 报错；三端 1.13.1 包校验（macOS CFBundle 1.13.1、Windows `拾遗错题本-1.13.1.exe`、Android versionCode 17 / versionName 1.13.1 / 同签名 `61b907c7…`；包的 JS 含「更新渠道」与 1.13.1、不含「讲题台」；DMG 校验通过）；服务器 `/releases/latest/` 为 1.13.1 四包（SHA-256 与本地一致），旧 1.13 归档到 `/releases/1.13/`；线上实测：旧 1.13 + LTS → `latest 1.13.1 / hasUpdate=true`；1.13.1 + LTS → 无更新；1.13.1 + Beta → `hasUpdate=true`（1.14beta）；1.14beta + LTS → `isDowngrade=true` 且下载链接指向 1.13.1；1.14beta + Beta → 无更新。
+- 1.14beta：`node scripts/smoke.mjs` 通过（含讲题台排序 / 名单去重 / 讲稿导出 / AI 草稿解析、匿名安装标识与开关、更新请求参数、双渠道解析与公告分流断言）；`vite build` 通过；无头浏览器实测首次引导→总览/错题库/组卷/薄弱分析/模型中心/设置，以及讲题台载入虚构演示班级（3 卷 15 题）、1440 与 390 宽均无横向溢出、无 console 报错；三端 1.14beta 包校验（macOS CFBundle 1.14、Windows `拾遗错题本-1.14beta.exe`、Android versionCode 18 / versionName 1.14beta / 同签名；包内 JS/CSS 含「讲题台」「匿名使用统计」「更新渠道」「稳定版 LTS」「isDowngrade」；DMG 校验通过）；服务器 `/releases/beta/1.14beta/` 四包 206 可达且 SHA-256 与本地一致，`/releases/latest/` 保持 1.13.1；nginx 门槛：1.13 / 1.13.1 / 1.14beta / 2.0beta → 400 穿透，1.12 / 1.13-beta / 1.14 → 426；匿名统计实测：带 `X-Shiyi-Version: 1.14beta / X-Shiyi-Platform: macos / X-Shiyi-Device` 的真实 OCR 200 后 `total 18→19`、`byVersion` 出现 `1.14beta`、`byPlatform` 增加 `macos`、`devices.total/activeToday/newToday=1`；浏览器更新检查带 `?v=1.14beta&p=macos&d=<uuid>` 正常入账；`/glmocr/stats` 页面显示新卡片。
+- 拾遗控制台 1.0.0：用真实接口验证控制台页面显示今日 / 累计 OCR 次数、近 14 天柱状图与断网缓存，无控制台报错；macOS ZIP 校验 bundle id `com.shiyi.console`、版本 1.0.0、窗口高度 920；Android APK 校验 versionCode 1 / versionName 1.0.0 / 独立签名 / 资源完整；DMG `hdiutil verify` 通过。控制台 Android 包未在真机安装验证；macOS 包未实际弹窗启动（界面用浏览器实测）。
 
 ## 已知边界
 
@@ -549,6 +633,12 @@ ANDROID_SDK_ROOT=/path/to/android-sdk JAVA_HOME=/path/to/jdk17 ./scripts/build-a
 - 成绩分析由大模型完成，不提供传统统计模型；数据缺失或满分不一致时，只做得分率/位次/分差层面的比较，并明确标注“数据不足”。
 - 成绩单识图依赖 GLM-OCR 或视觉模型，表格文字模糊、跨页或表头缺失时可能识别不全；GLM-OCR 只支持标准表格结构，特殊版式会提示切换 AI 视觉模型。填报前请核对，识别结果可以手动修改。
 - DeepSeek 思考强度只对 `deepseek-*` / OpenAI 推理模型生效；其他 OpenAI 兼容服务商不传相关字段。自建 GLM-OCR 服务与服务器需保持开机，服务器重启后要运行 `/home/songze/glm-ocr/start_ocr_service.sh`。
+- 1.14beta 为测试版，可能不稳定；1.13.1 才是不含 1.14 新功能的长期支持版（LTS）。1.13 用户升级到 1.13.1 的一步是强制弹窗（旧 1.13 代码无法提供可选分支），但 1.13.1 默认 LTS，不会被推测试版。
+- 1.14beta → 1.13.1 降级不会自动迁移数据：1.13.1 不认识 `db.teach` 等 1.14 新字段，降级前请先导出备份；错题 / 成绩 / 作文等原有数据可继续使用。
+- 讲题台为教师试用工具，不自动推断知识点 / 不合并跨卷题号 / 不诊断学生；AI 草稿仅在已配置 API Key 时可用，必须由教师核对后使用，答案不确定时留空。演示班级全部为虚构数据，导入后有明显标记，可一键移除。
+- 匿名使用统计默认开启，可在设置关闭；它只上报随机 UUID 安装标识、版本与平台，不采集题目、图片、成绩、API Key 或硬件标识；清除应用数据 / 重装会生成新的安装标识，多端会分别计数。服务端统计页为公开只读聚合数据，若需限制访问请自行在 nginx 加鉴权。
+- 更新渠道：`/releases/latest/` 只保留 LTS 当前版本（1.13.1），旧 1.13 在 `/releases/1.13/`，Beta 在 `/releases/beta/<version>/`；以后发新 beta 需要同步更新 `updates.json.channels.beta` 与上传 beta 目录，并递增 Android versionCode（保证大于 LTS）。1.13.1 源码在 `lts/1.13` 分支（`docs/1.13.1-LTS.patch` 为相对 v1.13 的补丁）。
+- 拾遗控制台为独立产品线，只有 macOS 与 Android，数据源为 `/glmocr/stats.json`；修改统计服务字段时注意保持旧字段兼容，否则控制台需要同步更新。控制台 Android 包未经真机完整走查，macOS 包未在实体机点开安装校验。
 
 ## 许可
 
